@@ -1,12 +1,13 @@
+// The one app people install: MainActivity picks the TV interface (tv) or the phone and tablet one
+// (mobile) as it starts; both are built on core.
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
-    alias(libs.plugins.kotlin.serialization)
-    alias(libs.plugins.roborazzi)
 }
 
 android {
-    namespace = "org.arcmediaserver.android"
+    // The installed app is still org.arcmediaserver.android (applicationId); core has that namespace.
+    namespace = "org.arcmediaserver.android.app"
     // 37: the current Compose, Navigation, Coil, Core and OkHttp libraries need it to compile
     // against; the app still targets 36 (runtime behaviour) and runs from 26.
     compileSdk = 37
@@ -61,67 +62,15 @@ android {
     buildFeatures {
         compose = true
     }
-
-    testOptions {
-        unitTests {
-            isIncludeAndroidResources = true
-            all {
-                // Robolectric reaches into these on JDK 17 and later.
-                it.jvmArgs("--add-opens=java.base/jdk.internal.access=ALL-UNNAMED", "--add-opens=java.base/java.io=ALL-UNNAMED")
-                it.maxHeapSize = "2g"
-            }
-        }
-    }
 }
 
 kotlin {
     jvmToolchain(21)
 }
 
-roborazzi {
-    outputDir.set(layout.projectDirectory.dir("screenshots"))
-}
-
 dependencies {
-    implementation(libs.androidx.core.ktx)
-    implementation(libs.androidx.activity.compose)
-    implementation(libs.androidx.navigation.compose)
-    implementation(libs.androidx.lifecycle.viewmodel.compose)
-    implementation(libs.androidx.lifecycle.runtime.compose)
-
-    implementation(platform(libs.compose.bom))
-    implementation(libs.compose.ui)
-    implementation(libs.compose.ui.graphics)
-    implementation(libs.compose.foundation)
-    implementation(libs.compose.ui.tooling.preview)
+    implementation(project(":core"))
+    implementation(project(":tv"))
+    implementation(project(":mobile"))
     debugImplementation(libs.compose.ui.tooling)
-    implementation(libs.tv.material)
-    // The phone and tablet interface: Material 3, in Arc's colours.
-    implementation(libs.compose.material3)
-
-    implementation(libs.media3.exoplayer)
-    implementation(libs.media3.exoplayer.hls)
-    implementation(libs.media3.datasource.okhttp)
-    implementation(libs.media3.ui)
-    implementation(libs.ass.media)
-
-    implementation(libs.okhttp)
-    implementation(libs.kotlinx.serialization.json)
-    implementation(libs.kotlinx.coroutines.android)
-    implementation(libs.coil.compose)
-    implementation(libs.tvprovider)
-    implementation(libs.coil.network.okhttp)
-
-    testImplementation(libs.junit)
-    testImplementation(libs.kotlinx.coroutines.test)
-    testImplementation(libs.okhttp.mockwebserver)
-    testImplementation(libs.robolectric)
-    testImplementation(libs.roborazzi)
-    testImplementation(libs.roborazzi.compose)
-    testImplementation(libs.androidx.test.core)
-    testImplementation(libs.androidx.test.junit)
-    testImplementation(platform(libs.compose.bom))
-    testImplementation(libs.compose.ui.test.junit4)
-    testImplementation(libs.coil.test)
-    debugImplementation(libs.compose.ui.test.manifest)
 }

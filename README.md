@@ -124,12 +124,12 @@ You need JDK 21 and the Android SDK (platform 37, platform-tools). Then:
 ```sh
 ./gradlew assembleDebug          # app/build/outputs/apk/debug/app-debug.apk
 ./gradlew testDebugUnitTest      # unit tests (and the screenshot tests, without saving images)
-./gradlew recordRoborazziDebug   # renders every screen at 1920x1080 into app/screenshots/
+./gradlew recordRoborazziDebug   # renders every screen into tv/screenshots/ and mobile/screenshots/
 ```
 
 `recordRoborazziDebug` renders the screens on the JVM (Robolectric), so no emulator is needed;
 look at them after changing the UI. Their titles, cast and episodes are responses recorded from
-Arc's shared screenshot library (`app/src/test/resources/screenshot-library/`), drawn with
+Arc's shared screenshot library (`testing/src/main/resources/screenshot-library/`), drawn with
 stand-in artwork, which is all a layout check needs.
 
 The pictures in this README are Robolectric renders of the app's real screens, with the real
@@ -139,7 +139,7 @@ captures. To retake them, start the library from arc-media-server (`node tools/s
 then:
 
 ```sh
-./gradlew recordRoborazziDebug --tests '*LiveScreenshotTest*'   # app/screenshots/readme-*.png
+./gradlew recordRoborazziDebug --tests '*LiveScreenshotTest*'   # tv/screenshots/readme-*.png
 ```
 
 The test signs in with the library's household password, picks Jordan and waits for every image to
@@ -207,15 +207,19 @@ ARC_E2E_URL=http://127.0.0.1:8199 ARC_E2E_PASSWORD=test-pass-123 \
 ### Layout
 
 ```
-app/src/main/java/org/arcmediaserver/android/
-  ArcApplication.kt, AppContainer.kt   app-wide objects (session, HTTP clients, image loader, caps)
-  data/        ArcApi (the /api/v1 client), Models, ServerAddress, SessionStore (Keystore-encrypted
-               token), HomeRows (the profile's Home layout, resolved as the web app does), ArcLog
-  playback/    DeviceCapabilities (what this device plays), PlaybackClock (offset_ms, seeks, subtitles)
-  ui/          one package per screen: launch, server, signin, profiles, browse (Home, libraries,
-               sidebar), details (movies, episodes, a show's seasons), player; components and theme
-app/src/main/res/values/strings.xml    every word the app shows
-app/src/test/                          unit tests, screenshot tests, and the live end-to-end test
+core/      everything both interfaces share (an Android library; Kotlin packages and R unchanged)
+  src/main/java/org/arcmediaserver/android/
+    ArcApplication.kt, AppContainer.kt   app-wide objects (session, HTTP clients, image loader, caps)
+    data/        ArcApi (the /api/v1 client), Models, ServerAddress, SessionStore (Keystore-encrypted
+                 token), HomeRows (the profile's Home layout, resolved as the web app does), ArcLog
+    playback/    DeviceCapabilities (what this device plays), PlaybackClock (offset_ms, seeks, subtitles)
+    ui/          the ViewModels, navigation routes, menu and label logic, components and theme
+  src/main/res/values/strings.xml      every word the app shows
+tv/        the TV interface: ArcNavHost and one stateless screen per screen (Compose for TV)
+mobile/    the phone and tablet interface: MobileNavHost and its screens (Material 3)
+app/       the one installed app: MainActivity picks tv or mobile, the manifest, signing, versions
+testing/   screenshot fixtures and the recorded screenshot library, for the tests
+<module>/src/test/                     unit tests, screenshot tests (tv, mobile), the live end-to-end test (core)
 ```
 
 `adb logcat -s Arc` shows what the app logs. Each change is described in
