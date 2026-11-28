@@ -73,7 +73,7 @@ sealed interface LoadState<out T> {
 @Composable
 fun UiError.text(): String = when (this) {
     is UiError.Server -> if (message.isNotBlank()) message.replaceFirstChar { it.uppercase() } else stringResource(R.string.error_server, status)
-    UiError.Unreachable -> stringResource(R.string.error_unreachable)
+    UiError.Unreachable -> stringResource(R.string.error_unreachable, thisDevice())
     UiError.Timeout -> stringResource(R.string.error_timeout)
     UiError.Secure -> stringResource(R.string.error_secure)
     UiError.Unexpected -> stringResource(R.string.error_unexpected)
@@ -133,4 +133,15 @@ fun <T> Loaded(state: LoadState<T>, onRetry: () -> Unit, modifier: Modifier = Mo
         is LoadState.Failed -> ErrorPane(state.error, onRetry, modifier)
         is LoadState.Ready -> content(state.value)
     }
+}
+
+/** What shared messages call the device Arc runs on: "this TV" on a TV, "this device" on a phone or tablet. */
+@Composable
+fun thisDevice(): String = stringResource(if (onTv()) R.string.device_this_tv else R.string.device_this_phone)
+
+/** Whether Arc is showing its TV interface ([org.arcmediaserver.android.FormFactor]). */
+@Composable
+fun onTv(): Boolean {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    return androidx.compose.runtime.remember(context) { org.arcmediaserver.android.FormFactor.isTv(context) }
 }

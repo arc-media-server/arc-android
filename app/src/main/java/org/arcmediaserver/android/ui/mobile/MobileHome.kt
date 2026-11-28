@@ -64,7 +64,6 @@ import org.arcmediaserver.android.data.queueEntryId
 import org.arcmediaserver.android.ui.arcViewModel
 import org.arcmediaserver.android.ui.browse.BrowseUiState
 import org.arcmediaserver.android.ui.browse.BrowseViewModel
-import org.arcmediaserver.android.ui.browse.LibraryPage
 import org.arcmediaserver.android.ui.browse.Section
 import org.arcmediaserver.android.ui.browse.rowTitle
 import org.arcmediaserver.android.ui.components.ArcIcons
@@ -89,18 +88,21 @@ fun MobileShell(
     onPlay: (Item, Long, String?) -> Unit,
     onPerson: (Long) -> Unit,
     onAccount: () -> Unit,
+    onOpenCollection: (String) -> Unit = {},
+    onOpenPlaylist: (String) -> Unit = {},
 ) {
     val browse = arcViewModel { BrowseViewModel(it) }
     val search = arcViewModel { SearchViewModel(it) }
     val state by browse.state.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableStateOf(MobileTab.Home) }
-    // The library open in the Libraries tab (-1 the list, -2 the Watchlist).
+    // The library open in the Libraries tab (null the list, -2 the Watchlist, -3 Playlists).
     var library by rememberSaveable { mutableStateOf<Long?>(null) }
     LaunchedEffect(tab, library) {
         browse.show(
             when {
                 tab != MobileTab.Libraries -> Section.Home
                 library == WATCHLIST -> Section.Watchlist
+                library == PLAYLISTS -> Section.Playlists
                 library != null -> Section.Library(library!!)
                 else -> Section.Home
             },
@@ -123,9 +125,24 @@ fun MobileShell(
         when (tab) {
             MobileTab.Home -> MobileHomeContent(state, onCard = openCard, onRetry = browse::load, onRetryRow = browse::retryRow)
             MobileTab.Libraries -> when (val id = library) {
-                null -> LibrariesList(state, onOpen = { library = it.id }, onWatchlist = { library = WATCHLIST }, onRetry = browse::load)
+                null -> LibrariesList(state, onOpen = { library = it.id }, onWatchlist = { library = WATCHLIST }, onPlaylists = { library = PLAYLISTS }, onRetry = browse::load)
                 WATCHLIST -> MobileWatchlist(state, onBack = { library = null }, onOpen = onOpen, onRetry = browse::loadWatchlist)
-                else -> MobileLibrary(state, onBack = { library = null }, onOpen = onOpen, onNeed = browse::needTitles, onRetry = { browse.loadLibrary(id) })
+                PLAYLISTS -> MobilePlaylists(state.playlists, onBack = { library = null }, onOpen = { onOpenPlaylist(it.id) }, onRetry = browse::loadPlaylists)
+                else -> MobileLibrary(
+                    state,
+                    LibraryCallbacks(
+                        onBack = { library = null },
+                        onOpen = onOpen,
+                        onNeed = browse::needTitles,
+                        onRetry = { browse.loadLibrary(id) },
+                        onTab = browse::showLibraryTab,
+                        onQuery = browse::setLibraryQuery,
+                        onRetryExtras = browse::retryLibraryExtras,
+                        onOpenFolder = { browse.openFolder(it) },
+                        onFolderUp = browse::folderUp,
+                        onOpenCollection = { onOpenCollection(it.id) },
+                    ),
+                )
             }
             MobileTab.Search -> {
                 val s by search.state.collectAsStateWithLifecycle()
@@ -175,6 +192,7 @@ fun MobileShellFrame(
 }
 
 private const val WATCHLIST = -2L
+private const val PLAYLISTS = -3L
 
 @Composable
 private fun MobileTab.label(): String = stringResource(
@@ -216,7 +234,12 @@ fun MobileHomeContent(state: BrowseUiState, onCard: (MediaCard) -> Unit, onRetry
         LoadState.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         is LoadState.Failed -> MobileError(f.error, onRetry)
         is LoadState.Ready -> {
-            val rows = state.rows.filter { it.spec.source != RowSource.WatchTogether }
+            // A title taken out of Continue Watching from its menu leaves the row at once, as on the TV.
+            val menu = org.arcmediaserver.android.ui.components.LocalCardMenu.current
+            val rows = state.rows.filter { it.spec.source != RowSource.WatchTogether }.map { r ->
+                val cards = r.cards
+                if (menu != null && r.spec.source is RowSource.Continue && cards is LoadState.Ready) r.copy(cards = LoadState.Ready(cards.value.filterNot { menu.offContinue(it.item.id) })) else r
+            }
             val shown = rows.filter { (it.cards as? LoadState.Ready)?.value?.isNotEmpty() == true || it.cards is LoadState.Failed }
             if (shown.isEmpty() && rows.none { it.cards is LoadState.Loading }) {
                 Column(Modifier.fillMaxSize().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
@@ -229,7 +252,11 @@ fun MobileHomeContent(state: BrowseUiState, onCard: (MediaCard) -> Unit, onRetry
             LazyColumn(contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(24.dp), modifier = Modifier.fillMaxSize()) {
                 items(shown, key = { it.spec.id }) { row ->
                     when (val c = row.cards) {
-                        is LoadState.Ready -> MobileShelf(rowTitle(row.spec), c.value, landscape = row.spec.style != org.arcmediaserver.android.data.CardStyle.Poster, onClick = onCard)
+                        is LoadState.Ready -> androidx.compose.runtime.CompositionLocalProvider(
+                            org.arcmediaserver.android.ui.components.LocalInContinueRow provides (row.spec.source is RowSource.Continue),
+                        ) {
+                            MobileShelf(rowTitle(row.spec), c.value, landscape = row.spec.style != org.arcmediaserver.android.data.CardStyle.Poster, onClick = onCard)
+                        }
                         is LoadState.Failed -> Column(Modifier.padding(horizontal = pageMargin())) {
                             Text(rowTitle(row.spec), style = MaterialTheme.typography.titleMedium)
                             androidx.compose.material3.TextButton(onClick = { onRetryRow(row.spec) }) { Text(stringResource(R.string.action_retry)) }
@@ -242,9 +269,9 @@ fun MobileHomeContent(state: BrowseUiState, onCard: (MediaCard) -> Unit, onRetry
     }
 }
 
-/** The profile's libraries in Arc's order, and the Watchlist. */
+/** The profile's libraries in Arc's order, then the Watchlist and Playlists (the TV's sidebar). */
 @Composable
-internal fun LibrariesList(state: BrowseUiState, onOpen: (Library) -> Unit, onWatchlist: () -> Unit, onRetry: () -> Unit) {
+internal fun LibrariesList(state: BrowseUiState, onOpen: (Library) -> Unit, onWatchlist: () -> Unit, onPlaylists: () -> Unit, onRetry: () -> Unit) {
     when (val f = state.frame) {
         LoadState.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         is LoadState.Failed -> MobileError(f.error, onRetry)
@@ -265,6 +292,14 @@ internal fun LibrariesList(state: BrowseUiState, onOpen: (Library) -> Unit, onWa
                     modifier = Modifier.clickable(onClick = onWatchlist),
                 )
             }
+            item {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.nav_playlists)) },
+                    leadingContent = { Icon(ArcIcons.ListOrdered, contentDescription = null) },
+                    colors = ListItemDefaults.colors(containerColor = ArcColors.Background),
+                    modifier = Modifier.clickable(onClick = onPlaylists),
+                )
+            }
         }
     }
 }
@@ -273,61 +308,6 @@ private fun libraryIcon(lib: Library): ImageVector = when (lib.kind) {
     "movies" -> ArcIcons.Film
     "shows" -> ArcIcons.Tv
     else -> ArcIcons.Folder
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun PageTopBar(title: String, onBack: () -> Unit) {
-    TopAppBar(
-        title = { Text(title, maxLines = 1) },
-        navigationIcon = { IconButton(onClick = onBack) { Icon(ArcIcons.ArrowLeft, contentDescription = stringResource(R.string.mobile_back)) } },
-        colors = TopAppBarDefaults.topAppBarColors(containerColor = ArcColors.Background),
-        windowInsets = WindowInsets(0),
-    )
-}
-
-/**
- * A library's titles in a grid that fills the width with posters (wide cards for home videos),
- * loaded a page at a time as it scrolls, in the order Arc's library uses.
- */
-@Composable
-fun MobileLibrary(state: BrowseUiState, onBack: () -> Unit, onOpen: (Item) -> Unit, onNeed: (Int) -> Unit, onRetry: () -> Unit) {
-    Column(Modifier.fillMaxSize()) {
-        val page = (state.library as? LoadState.Ready)?.value
-        PageTopBar(page?.library?.name.orEmpty(), onBack)
-        when (val l = state.library) {
-            LoadState.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-            is LoadState.Failed -> MobileError(l.error, onRetry)
-            is LoadState.Ready -> LibraryGrid(l.value, onOpen, onNeed)
-        }
-    }
-}
-
-@Composable
-private fun LibraryGrid(page: LibraryPage, onOpen: (Item) -> Unit, onNeed: (Int) -> Unit) {
-    if (page.total == 0) {
-        Text(stringResource(R.string.library_empty), style = MaterialTheme.typography.bodyLarge, color = ArcColors.Muted, modifier = Modifier.padding(pageMargin()))
-        return
-    }
-    val landscape = page.library.kind == "videos"
-    val margin = pageMargin()
-    LazyVerticalGrid(
-        columns = GridCells.Adaptive(if (landscape) 200.dp else 104.dp),
-        contentPadding = PaddingValues(start = margin, end = margin, bottom = 24.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-        modifier = Modifier.fillMaxSize(),
-    ) {
-        items(page.total, key = { it }) { i ->
-            val item = page.items[i]
-            if (item == null) {
-                LaunchedEffect(i) { onNeed(i) }
-                Box(Modifier.fillMaxWidth().aspectRatio(if (landscape) 16f / 9f else 2f / 3f).background(ArcColors.Surface, RoundedCornerShape(8.dp)))
-            } else {
-                MobileCard(cardFor(item), landscape, onClick = { onOpen(item) }, width = androidx.compose.ui.unit.Dp.Unspecified, modifier = Modifier.fillMaxWidth())
-            }
-        }
-    }
 }
 
 /** The profile's Watchlist, newest first, as a poster grid. */

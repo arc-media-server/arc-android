@@ -111,53 +111,69 @@ fun MoreMenu(
     onWatchTogether: (() -> Unit)? = null,
 ) {
     val first = remember { FocusRequester() }
+    val entries = titleMenuEntries(
+        item, onWatched, onWatchlist, onMediaInfo, onQueue, onPlayVersion, onRemoveContinue, queueMoves, onAddToPlaylist, onRate, onWatchTogether,
+    )
     // The Apple TV app's floating menu beside the opener (owner, 31 October).
     org.arcmediaserver.android.ui.components.Popover(anchor = anchor, onClose = onClose, title = item.title) {
-        org.arcmediaserver.android.ui.components.PopoverItem(
-            stringResource(if (item.watched) R.string.action_mark_unwatched else R.string.action_mark_watched),
-            if (item.watched) ArcIcons.CircleCheck else ArcIcons.Check, focus = first,
-        ) { onWatched(); onClose() }
-        if (item.canWatchlist) {
+        entries.forEachIndexed { i, e ->
             org.arcmediaserver.android.ui.components.PopoverItem(
-                stringResource(if (item.onWatchlist) R.string.action_remove_watchlist else R.string.action_add_watchlist),
-                if (item.onWatchlist) ArcIcons.BookmarkCheck else ArcIcons.Bookmark,
-            ) { onWatchlist(); onClose() }
-        }
-        // The web's queue choices, for what can be played (a show queues its episodes).
-        if (onQueue != null && item.queueable) {
-            org.arcmediaserver.android.ui.components.PopoverItem(stringResource(R.string.queue_play_next), ArcIcons.ListStart) { onQueue(true); onClose() }
-            org.arcmediaserver.android.ui.components.PopoverItem(stringResource(R.string.queue_add), ArcIcons.ListVideo) { onQueue(false); onClose() }
-        }
-        // The web's Watch Together, for what plays (the web starts it from the title's page); a
-        // show starts its room on the episode Play would start.
-        if (onWatchTogether != null && (item.playable || item.isSeries)) {
-            org.arcmediaserver.android.ui.components.PopoverItem(stringResource(R.string.together_title), ArcIcons.Users) { onWatchTogether(); onClose() }
-        }
-        // The web's Add to Playlist…, after the queue's choices.
-        if (onAddToPlaylist != null && item.queueable) {
-            org.arcmediaserver.android.ui.components.PopoverItem(stringResource(R.string.playlist_add), ArcIcons.ListOrdered) { onAddToPlaylist() }
-        }
-        queueMoves?.earlier?.let { f -> org.arcmediaserver.android.ui.components.PopoverItem(stringResource(R.string.queue_move_earlier), ArcIcons.ArrowLeft) { f(); onClose() } }
-        queueMoves?.later?.let { f -> org.arcmediaserver.android.ui.components.PopoverItem(stringResource(R.string.queue_move_later), ArcIcons.ArrowRight) { f(); onClose() } }
-        queueMoves?.remove?.let { f -> org.arcmediaserver.android.ui.components.PopoverItem(stringResource(R.string.queue_remove), ArcIcons.Close) { f(); onClose() } }
-        if (onRemoveContinue != null) {
-            org.arcmediaserver.android.ui.components.PopoverItem(stringResource(R.string.action_remove_continue), ArcIcons.Close) { onRemoveContinue(); onClose() }
-        }
-        if (onPlayVersion != null) {
-            org.arcmediaserver.android.ui.components.PopoverItem(stringResource(R.string.details_play_version), ArcIcons.Film) { onPlayVersion() }
-        }
-        // Rate…, with the stars given so far, as Plex's Rate in its ⋯ menu.
-        if (onRate != null) {
-            org.arcmediaserver.android.ui.components.PopoverItem(
-                stringResource(R.string.rating_rate), ArcIcons.Star,
-                detail = item.myRating.takeIf { it > 0 }?.let { org.arcmediaserver.android.data.Ratings.stars(it) },
-            ) { onRate() }
-        }
-        if (item.files.isNotEmpty()) {
-            org.arcmediaserver.android.ui.components.PopoverItem(stringResource(R.string.media_info), ArcIcons.Info) { onMediaInfo() }
+                stringResource(e.label), e.icon, detail = e.detail, focus = if (i == 0) first else null,
+            ) { e.action(); if (e.closes) onClose() }
         }
     }
     LaunchedEffect(Unit) { first.requestWhenReady() }
+}
+
+/**
+ * One choice in a title's menu: its name, icon, an optional value beside it (Rate's stars), what
+ * it does, and whether choosing it closes the menu (a choice that opens its own list doesn't).
+ */
+data class MenuEntry(val label: Int, val icon: ImageVector, val detail: String? = null, val closes: Boolean = true, val action: () -> Unit)
+
+/**
+ * A title's menu, in order, for the TV's floating menu and the phone's bottom sheet alike: Watched,
+ * the Watchlist, the queue's choices, Watch Together, Add to Playlist…, the Queue row's moves,
+ * Remove from Continue Watching, Play Version…, Rate… and Media Info. A choice whose action is null
+ * (or that doesn't suit the title) is left out.
+ */
+fun titleMenuEntries(
+    item: Item,
+    onWatched: () -> Unit,
+    onWatchlist: () -> Unit,
+    onMediaInfo: () -> Unit,
+    onQueue: ((next: Boolean) -> Unit)? = null,
+    onPlayVersion: (() -> Unit)? = null,
+    onRemoveContinue: (() -> Unit)? = null,
+    queueMoves: QueueMoves? = null,
+    onAddToPlaylist: (() -> Unit)? = null,
+    onRate: (() -> Unit)? = null,
+    onWatchTogether: (() -> Unit)? = null,
+): List<MenuEntry> = buildList {
+    add(MenuEntry(if (item.watched) R.string.action_mark_unwatched else R.string.action_mark_watched, if (item.watched) ArcIcons.CircleCheck else ArcIcons.Check, action = onWatched))
+    if (item.canWatchlist) {
+        add(MenuEntry(if (item.onWatchlist) R.string.action_remove_watchlist else R.string.action_add_watchlist, if (item.onWatchlist) ArcIcons.BookmarkCheck else ArcIcons.Bookmark, action = onWatchlist))
+    }
+    // The web's queue choices, for what can be played (a show queues its episodes).
+    if (onQueue != null && item.queueable) {
+        add(MenuEntry(R.string.queue_play_next, ArcIcons.ListStart) { onQueue(true) })
+        add(MenuEntry(R.string.queue_add, ArcIcons.ListVideo) { onQueue(false) })
+    }
+    // The web's Watch Together, for what plays (the web starts it from the title's page); a
+    // show starts its room on the episode Play would start.
+    if (onWatchTogether != null && (item.playable || item.isSeries)) add(MenuEntry(R.string.together_title, ArcIcons.Users, action = onWatchTogether))
+    // The web's Add to Playlist…, after the queue's choices.
+    if (onAddToPlaylist != null && item.queueable) add(MenuEntry(R.string.playlist_add, ArcIcons.ListOrdered, closes = false, action = onAddToPlaylist))
+    queueMoves?.earlier?.let { add(MenuEntry(R.string.queue_move_earlier, ArcIcons.ArrowLeft, action = it)) }
+    queueMoves?.later?.let { add(MenuEntry(R.string.queue_move_later, ArcIcons.ArrowRight, action = it)) }
+    queueMoves?.remove?.let { add(MenuEntry(R.string.queue_remove, ArcIcons.Close, action = it)) }
+    if (onRemoveContinue != null) add(MenuEntry(R.string.action_remove_continue, ArcIcons.Close, action = onRemoveContinue))
+    if (onPlayVersion != null) add(MenuEntry(R.string.details_play_version, ArcIcons.Film, closes = false, action = onPlayVersion))
+    // Rate…, with the stars given so far, as Plex's Rate in its ⋯ menu.
+    if (onRate != null) {
+        add(MenuEntry(R.string.rating_rate, ArcIcons.Star, detail = item.myRating.takeIf { it > 0 }?.let { org.arcmediaserver.android.data.Ratings.stars(it) }, closes = false, action = onRate))
+    }
+    if (item.files.isNotEmpty()) add(MenuEntry(R.string.media_info, ArcIcons.Info, closes = false, action = onMediaInfo))
 }
 
 @Composable
@@ -304,14 +320,21 @@ fun VersionMenu(item: Item, onClose: () -> Unit, onPlay: (fileId: Long) -> Unit)
     val first = remember { FocusRequester() }
     org.arcmediaserver.android.ui.components.Popover(anchor = null, onClose = onClose, place = org.arcmediaserver.android.ui.components.PopoverPlace.Center, title = stringResource(R.string.details_choose_version), width = 360.dp) {
         versionsOf(item).forEachIndexed { i, f ->
-            val video = f.streams.firstOrNull { it.kind == "video" }
-            val res = video?.let { resolutionName(it.width, it.height) }
-            val rest = listOfNotNull(*(video?.let { hdrLabels(it).toTypedArray() } ?: emptyArray()), video?.let { codecName(it.codec) }, fileSize(f.size))
-            val (name, detail) = if (!f.edition.isNullOrBlank()) f.edition to listOfNotNull(res, *rest.toTypedArray()) else (res ?: f.container?.uppercase() ?: "?") to rest
-            org.arcmediaserver.android.ui.components.PopoverItem(name, ArcIcons.Play, detail = detail.joinToString(" · ").ifBlank { null }, focus = if (i == 0) first else null) { onPlay(f.id) }
+            val (name, detail) = versionLabel(f)
+            org.arcmediaserver.android.ui.components.PopoverItem(name, ArcIcons.Play, detail = detail, focus = if (i == 0) first else null) { onPlay(f.id) }
         }
     }
     org.arcmediaserver.android.ui.components.FocusOnOpen(first)
+}
+
+/** A version's name (its edition, else its resolution) and detail (HDR, codec, size), as Play Version… lists it. */
+@Composable
+fun versionLabel(f: MediaFile): Pair<String, String?> {
+    val video = f.streams.firstOrNull { it.kind == "video" }
+    val res = video?.let { resolutionName(it.width, it.height) }
+    val rest = listOfNotNull(*(video?.let { hdrLabels(it).toTypedArray() } ?: emptyArray()), video?.let { codecName(it.codec) }, fileSize(f.size))
+    val (name, detail) = if (!f.edition.isNullOrBlank()) f.edition to listOfNotNull(res, *rest.toTypedArray()) else (res ?: f.container?.uppercase() ?: "?") to rest
+    return name to detail.joinToString(" · ").ifBlank { null }
 }
 
 @Composable
@@ -323,7 +346,7 @@ private fun fileSize(bytes: Long): String? = when {
 }
 
 @Composable
-private fun FileInfo(file: MediaFile, several: Boolean) {
+internal fun FileInfo(file: MediaFile, several: Boolean) {
     val video = file.streams.firstOrNull { it.kind == "video" }
     val audio = file.streams.filter { it.kind == "audio" }
     val subs = file.streams.filter { it.kind == "subtitle" }

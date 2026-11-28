@@ -14,7 +14,7 @@
     <string name="offline_trying_in">Trying again in %1$ds</string>
     <string name="error_title">Something went wrong</string>
     <string name="error_server">The server answered with an error (%1$d).</string>
-    <string name="error_unreachable">Can\'t reach your Arc server. Check that it\'s running and that this TV is on the same network.</string>
+    <string name="error_unreachable">Can\'t reach your Arc server. Check that it\'s running and that %1$s is on the same network.</string>
     <string name="error_timeout">Your Arc server is taking too long to answer.</string>
     <string name="error_secure">A secure connection to your Arc server couldn\'t be made. Check its HTTPS certificate, or use its http:// address at home.</string>
     <string name="error_app">Something went wrong in the app. Try again; if it keeps happening, the app\'s log has the details.</string>
@@ -141,6 +141,7 @@
     <string name="stats_waits">Waits</string>
     <string name="stats_dropped">Dropped frames</string>
     <string name="stats_this_tv">This TV</string>
+    <string name="stats_this_device">This device</string>
     <string name="stats_hdr_unknown">HDR unknown</string>
     <string name="queue_play_next">Play Next</string>
     <string name="queue_add">Add to Queue</string>
@@ -443,12 +444,12 @@
     <string name="method_direct_title">Direct Play</string>
     <string name="method_direct">The original file, exactly as it is.</string>
     <string name="method_remux_title">Repackaged</string>
-    <string name="method_remux">The video is sent as it is; Arc adapts the rest for this TV (%1$s).</string>
+    <string name="method_remux">The video is sent as it is; Arc adapts the rest for %2$s (%1$s).</string>
     <string name="method_converting_title">Converting</string>
-    <string name="method_hardware_hdr">Arc is converting the video for this TV (%1$s) with the graphics card (%2$s), mapping HDR to SDR.</string>
-    <string name="method_hardware">Arc is converting the video for this TV (%1$s) with the graphics card (%2$s).</string>
-    <string name="method_software_hdr">Arc is converting the video for this TV (%1$s) with the processor, mapping HDR to SDR.</string>
-    <string name="method_software">Arc is converting the video for this TV (%1$s) with the processor.</string>
+    <string name="method_hardware_hdr">Arc is converting the video for %3$s (%1$s) with the graphics card (%2$s), mapping HDR to SDR.</string>
+    <string name="method_hardware">Arc is converting the video for %3$s (%1$s) with the graphics card (%2$s).</string>
+    <string name="method_software_hdr">Arc is converting the video for %2$s (%1$s) with the processor, mapping HDR to SDR.</string>
+    <string name="method_software">Arc is converting the video for %2$s (%1$s) with the processor.</string>
     <string name="player_audio">Audio</string>
     <string name="player_subtitles">Subtitles</string>
     <string name="player_subtitles_off">Off</string>
@@ -559,6 +560,9 @@
     <!-- The phone and tablet interface. -->
     <string name="mobile_tab_libraries">Libraries</string>
     <string name="mobile_back">Back</string>
+    <!-- What shared messages call the device Arc is running on ("…for this TV"). -->
+    <string name="device_this_tv">this TV</string>
+    <string name="device_this_phone">this device</string>
     <string name="mobile_clear_search">Clear search</string>
     <string name="mobile_signin_password">Password</string>
     <string name="mobile_signin_code">Code</string>
