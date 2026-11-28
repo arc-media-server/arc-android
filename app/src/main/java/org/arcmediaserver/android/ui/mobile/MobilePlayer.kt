@@ -74,19 +74,25 @@ import org.arcmediaserver.android.ui.details.clock
 import org.arcmediaserver.android.ui.player.PlayerUiState
 import org.arcmediaserver.android.ui.player.PlayerViewModel
 import org.arcmediaserver.android.ui.player.VideoSurface
-import org.arcmediaserver.android.ui.player.audioDetail
-import org.arcmediaserver.android.ui.player.audioName
 import org.arcmediaserver.android.ui.player.findActivity
 import org.arcmediaserver.android.ui.player.skippable
-import org.arcmediaserver.android.ui.player.subtitleDetail
-import org.arcmediaserver.android.ui.player.subtitleName
 import org.arcmediaserver.android.ui.theme.ArcColors
+import androidx.compose.material3.rememberModalBottomSheetState
+import org.arcmediaserver.android.data.PlaybackPlan
+import org.arcmediaserver.android.data.SubtitleTrack
+import org.arcmediaserver.android.ui.player.PlayerMenu
+import org.arcmediaserver.android.ui.player.PlayerMenuContent
+import org.arcmediaserver.android.ui.player.PlayerOption
+import org.arcmediaserver.android.ui.player.methodLabel
+import org.arcmediaserver.android.ui.player.playerMenuContent
+import org.arcmediaserver.android.ui.player.statsRows
 
 /**
  * The phone's player: the TV's player underneath (the same view model, stream decisions, resume
  * reporting and subtitles), with touch controls as Android's own players have them. It turns the
  * phone sideways and hides the system bars while it's open; tap shows or hides the controls,
- * double-tap either side goes back or forward 10 seconds, and leaving the app pauses.
+ * double-tap either side goes back or forward 10 seconds. Leaving the app while it plays carries
+ * on in picture-in-picture; leaving while paused, or closing that window, pauses.
  */
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
@@ -104,15 +110,19 @@ fun MobilePlayerRoute(
     val vm: PlayerViewModel = viewModel(factory = viewModelFactory { initializer { PlayerViewModel(container, context.applicationContext, itemId, startMs, entryId, carryOn, fileId, together = false) } })
     val state by vm.state.collectAsStateWithLifecycle()
     FullScreenLandscape()
+    // Leaving the app while it plays carries on in a small window; closing that window (or leaving
+    // while paused) stops the app, which pauses, as before.
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { vm.pause() }
+    val stats by vm.stats.collectAsStateWithLifecycle()
+    val inPip = PictureInPicture(state.playing, stats.width, stats.height, onToggle = vm::togglePlay)
 
     var controls by remember { mutableStateOf(true) }
     var lastTouch by remember { mutableLongStateOf(0L) }
-    var sheet by remember { mutableStateOf(false) }
+    var sheet by remember { mutableStateOf<PlayerMenu?>(null) }
     // Where the slider's thumb is while it's being dragged; the video jumps there on release.
     var dragMs by remember { mutableStateOf<Long?>(null) }
     LaunchedEffect(lastTouch, state.playing, sheet, dragMs) {
-        if (state.playing && !sheet && dragMs == null) {
+        if (state.playing && sheet == null && dragMs == null) {
             delay(4_000)
             controls = false
         }
@@ -154,7 +164,7 @@ fun MobilePlayerRoute(
             state.error != null -> CenterMessage(stringResource(R.string.player_failed), state.error!!.text(), stringResource(R.string.action_retry), vm::retry, onClose)
             else -> {
                 if (state.loading) CircularProgressIndicator(Modifier.align(Alignment.Center).size(48.dp), color = Color.White)
-                AnimatedVisibility(controls, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.fillMaxSize()) {
+                AnimatedVisibility(controls && !inPip, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.fillMaxSize()) {
                     Controls(
                         state,
                         dragMs = dragMs,
@@ -162,13 +172,14 @@ fun MobilePlayerRoute(
                         onDragEnd = { dragMs?.let(vm::seekTo); dragMs = null },
                         onTogglePlay = { vm.togglePlay(); lastTouch = System.currentTimeMillis() },
                         onSeekBy = { vm.seekBy(it); lastTouch = System.currentTimeMillis() },
-                        onTracks = { sheet = true },
+                        onTracks = { sheet = PlayerMenu.Subtitles },
+                        onSettings = { sheet = PlayerMenu.Playback },
                         onClose = onClose,
                     )
                 }
                 // Skip Intro / Recap / Credits shows whether or not the controls do, as the TV's.
                 val marker = state.plan?.let { skippable(it.markers, state.positionMs) }
-                if (marker != null) {
+                if (marker != null && !inPip) {
                     OutlinedButton(
                         onClick = { ArcLog.Android.info("player: skipped the ${marker.kind}"); vm.seekTo(marker.endMs) },
                         modifier = Modifier.align(Alignment.BottomEnd).safeDrawingPadding().padding(end = 24.dp, bottom = 96.dp),
@@ -178,11 +189,11 @@ fun MobilePlayerRoute(
                 }
                 val next = state.next
                 val seconds = upNextIn
-                if (next != null && seconds != null) UpNextBar(next, seconds, onPlayNow = { onPlayNextEntry(next, state.nextEntryId) }, onCancel = { upNextIn = null; onClose() })
+                if (next != null && seconds != null && !inPip) UpNextBar(next, seconds, onPlayNow = { onPlayNextEntry(next, state.nextEntryId) }, onCancel = { upNextIn = null; onClose() })
             }
         }
     }
-    if (sheet) TracksSheet(state, vm, onDismiss = { sheet = false })
+    if (!inPip) sheet?.let { PlayerSheet(it, state, vm, onDismiss = { sheet = null }) }
 }
 
 /** Sideways and full screen while the player is open; the phone's own orientation and bars after. */
@@ -211,6 +222,7 @@ internal fun Controls(
     onTogglePlay: () -> Unit,
     onSeekBy: (Long) -> Unit,
     onTracks: () -> Unit,
+    onSettings: () -> Unit,
     onClose: () -> Unit,
 ) {
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.6f), 0.3f to Color.Transparent, 0.65f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.75f)))) {
@@ -228,6 +240,7 @@ internal fun Controls(
             if (plan != null && (plan.audioTracks.size > 1 || plan.subtitleTracks.isNotEmpty())) {
                 IconButton(onClick = onTracks) { Icon(ArcIcons.Captions, contentDescription = stringResource(R.string.mobile_player_tracks), tint = Color.White) }
             }
+            if (plan != null) IconButton(onClick = onSettings) { Icon(ArcIcons.Settings, contentDescription = stringResource(R.string.player_playback), tint = Color.White) }
         }
         // Back 10 seconds, play or pause, forward 10 seconds, in the middle.
         Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(40.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -291,31 +304,103 @@ private fun CenterMessage(title: String, body: String, action: String, onAction:
     }
 }
 
-/** Audio and subtitles in a bottom sheet, as Android's players offer them; choices follow the profile, as on the TV. */
+/**
+ * The player's menus in one bottom sheet, as Android's own players have them: the captions button
+ * opens audio and subtitles ([PlayerMenu.Subtitles], with Audio above when there's a choice), the
+ * settings button opens Playback (Zoom, Speed, Quality, Version, Chapters, Playback info). Every
+ * list is the TV's ([playerMenuContent]), so the two can't drift apart. A choice closes the sheet;
+ * Zoom and Subtitle Timing's nudges change in place.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun TracksSheet(state: PlayerUiState, vm: PlayerViewModel, onDismiss: () -> Unit) {
+private fun PlayerSheet(start: PlayerMenu, state: PlayerUiState, vm: PlayerViewModel, onDismiss: () -> Unit) {
     val plan = state.plan ?: return
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = ArcColors.Surface) {
-        Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 16.dp)) {
-            if (plan.audioTracks.size > 1) {
-                SheetHeading(stringResource(R.string.mobile_player_audio))
-                plan.audioTracks.forEachIndexed { i, t ->
-                    TrackRow(audioName(t, i), audioDetail(t).ifBlank { null }, chosen = t.index == plan.audioStream) { vm.chooseAudio(t.index); onDismiss() }
+    val stats by vm.stats.collectAsStateWithLifecycle()
+    var pages by remember { mutableStateOf(listOf(start)) }
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = ArcColors.Surface2) {
+        BackHandler(enabled = pages.size > 1) { pages = pages.dropLast(1) }
+        PlayerSheetPage(
+            pages.last(), state, plan,
+            info = statsRows(state, plan, stats, vm.caps),
+            onBack = if (pages.size > 1) { { pages = pages.dropLast(1) } } else null,
+            onOpen = { pages = pages + it },
+            onAudio = { vm.chooseAudio(it); onDismiss() },
+            onSubtitle = { vm.chooseSubtitle(it); onDismiss() },
+            onVersion = { vm.chooseVersion(it); onDismiss() },
+            onQuality = { vm.chooseQuality(it); onDismiss() },
+            onChapter = { vm.seekTo(it); onDismiss() },
+            onSpeed = { vm.setSpeed(it); onDismiss() },
+            onZoom = vm::toggleZoom,
+            onShiftSubtitles = vm::shiftSubtitles,
+        )
+    }
+}
+
+/** One page of the player's sheet: drawn on its own in the screenshots, which can't capture a sheet's window. */
+@Composable
+internal fun PlayerSheetPage(
+    page: PlayerMenu,
+    state: PlayerUiState,
+    plan: PlaybackPlan,
+    info: List<Pair<String, String>>,
+    onBack: (() -> Unit)?,
+    onOpen: (PlayerMenu) -> Unit,
+    onAudio: (Int) -> Unit,
+    onSubtitle: (SubtitleTrack?) -> Unit,
+    onVersion: (Long) -> Unit,
+    onQuality: (Int) -> Unit,
+    onChapter: (Long) -> Unit,
+    onSpeed: (Float) -> Unit,
+    onZoom: () -> Unit,
+    onShiftSubtitles: (Long?) -> Unit,
+) {
+    @Composable
+    fun content(menu: PlayerMenu) = playerMenuContent(
+        menu, state, plan, onAudio, onSubtitle, onVersion, onQuality, onChapter, onSpeed,
+        onZoom = onZoom, speedAsList = true, onOpen = onOpen, onShiftSubtitles = onShiftSubtitles,
+    )
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 16.dp)) {
+        when (page) {
+            PlayerMenu.Subtitles -> {
+                // Audio and subtitles together, as Android's players and Plex's phone app show them.
+                if (plan.audioTracks.size > 1) Section(content(PlayerMenu.Audio))
+                Section(content(PlayerMenu.Subtitles))
+            }
+            PlayerMenu.Playback -> {
+                // The TV's Playback list, with Chapters (on the TV a tab of the controls) before Playback info.
+                val playback = content(PlayerMenu.Playback)
+                val chapters = if (plan.chapters.isEmpty()) emptyList() else listOf(
+                    PlayerOption(stringResource(R.string.player_chapters), plan.chapters.size.toString(), false) { onOpen(PlayerMenu.Chapters) },
+                )
+                Section(playback.copy(options = playback.options.dropLast(1) + chapters + playback.options.takeLast(1)), onBack)
+            }
+            PlayerMenu.Info -> {
+                val (title, body) = methodLabel(plan)
+                Section(PlayerMenuContent(title, body, emptyList()), onBack)
+                info.forEach { (name, value) ->
+                    ListItem(
+                        headlineContent = { Text(value) },
+                        overlineContent = { Text(name) },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        modifier = Modifier.padding(horizontal = 8.dp),
+                    )
                 }
             }
-            SheetHeading(stringResource(R.string.settings_subtitles))
-            TrackRow(stringResource(R.string.settings_off), null, chosen = state.subtitle == null) { vm.chooseSubtitle(null); onDismiss() }
-            plan.subtitleTracks.forEachIndexed { i, t ->
-                TrackRow(subtitleName(t, i), subtitleDetail(t), chosen = state.subtitle?.id == t.id) { vm.chooseSubtitle(t); onDismiss() }
-            }
+            else -> Section(content(page), onBack)
         }
     }
 }
 
+/** A menu's heading (with Back to the list it came from), the line under it, and its choices. */
 @Composable
-private fun SheetHeading(text: String) =
-    Text(text, style = MaterialTheme.typography.titleSmall, color = ArcColors.Muted, modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 4.dp))
+private fun Section(menu: PlayerMenuContent, onBack: (() -> Unit)? = null) {
+    Row(Modifier.fillMaxWidth().padding(start = if (onBack != null) 4.dp else 24.dp, end = 24.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (onBack != null) IconButton(onClick = onBack) { Icon(ArcIcons.ArrowLeft, contentDescription = stringResource(R.string.mobile_back)) }
+        Text(menu.title, style = MaterialTheme.typography.titleSmall, color = ArcColors.Muted, modifier = Modifier.padding(vertical = 8.dp))
+    }
+    menu.body?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = ArcColors.Muted, modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 8.dp)) }
+    menu.options.forEach { o -> TrackRow(o.name, o.detail, chosen = o.selected, onClick = o.onClick) }
+}
 
 @Composable
 private fun TrackRow(name: String, detail: String?, chosen: Boolean, onClick: () -> Unit) {

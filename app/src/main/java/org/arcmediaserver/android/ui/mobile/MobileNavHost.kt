@@ -106,6 +106,7 @@ fun MobileNavHost() {
                     onPlayQueued = { item, e -> nav.navigate(PlayerDest(item.id, item.resumeMs, entryId = e)) },
                     onOpen = { item -> nav.navigate(detailsFor(item)) },
                     onPerson = { id -> nav.navigate(PersonDest(id)) },
+                    onPlayVersion = { item, start, file -> nav.navigate(PlayerDest(item.id, start, fileId = file)) },
                 )
             }
             composable<PersonDest> { entry ->

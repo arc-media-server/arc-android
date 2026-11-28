@@ -540,9 +540,171 @@ private fun versionName(v: Version): Pair<String, String> {
     else res.ifBlank { stringResource(R.string.player_version) } to rest.joinToString(" · ")
 }
 
-private data class Option(val name: String, val detail: String?, val selected: Boolean, val onClick: () -> Unit)
+/** One choice in a player menu, as both the TV's floating list and the phone's sheet draw it. */
+data class PlayerOption(val name: String, val detail: String?, val selected: Boolean, val onClick: () -> Unit)
+
+/** A player menu: its heading, the line under it (if any) and its choices. */
+data class PlayerMenuContent(val title: String, val body: String?, val options: List<PlayerOption>)
 
 /** Each menu's choices, from the same rules the web player's menus follow. */
+@Composable
+internal fun playerMenuContent(
+    menu: PlayerMenu,
+    state: PlayerUiState,
+    plan: PlaybackPlan,
+    onAudio: (Int) -> Unit,
+    onSubtitle: (SubtitleTrack?) -> Unit,
+    onVersion: (Long) -> Unit,
+    onQuality: (Int) -> Unit,
+    onChapter: (Long) -> Unit,
+    onSpeed: (Float) -> Unit,
+    /** Playback's rows: Zoom Mode and Speed change in place; the others open their own list. */
+    onZoom: () -> Unit = {},
+    /** The phone's Playback sheet opens Speed's list instead of stepping it on (no remote to press again). */
+    speedAsList: Boolean = false,
+    onOpen: (PlayerMenu) -> Unit = {},
+    /** Subtitle timing: a nudge in ms (negative earlier), or null to reset. */
+    onShiftSubtitles: (Long?) -> Unit = {},
+    /** Watch Together's menu: leave, end for everyone (host), a new code (host). */
+    onLeaveRoom: () -> Unit = {},
+    onEndRoom: () -> Unit = {},
+    onNewCode: (() -> Unit)? = null,
+    /** Invite People… (host). */
+    onInvite: (() -> Unit)? = null,
+    /** The code to share, for the room this TV hosts. */
+    roomCode: String? = null,
+): PlayerMenuContent {
+    val title: String
+    var body: String? = null
+    val options: List<PlayerOption>
+    when (menu) {
+        PlayerMenu.Playback -> {
+            // The Apple TV app's Playback menu: Zoom Mode, Playback Speed, Quality, Version, and
+            // the playback information (stats for nerds).
+            title = stringResource(R.string.player_playback)
+            val speedName = if (state.speed == 1f) stringResource(R.string.player_normal) else "${state.speed.toString().removeSuffix(".0")}×"
+            val qualityNow = when {
+                state.quality == -1 -> stringResource(R.string.player_automatic)
+                state.quality > 0 -> qualityName(state.quality)
+                else -> stringResource(R.string.player_original)
+            }
+            options = buildList {
+                // In a room, the room is first; speed is the room's (everyone plays at 1×).
+                state.room?.let { room ->
+                    add(PlayerOption(stringResource(R.string.together_title), pluralStringResource(R.plurals.together_in_room, room.participants.size, room.participants.size), false) { onOpen(PlayerMenu.Together) })
+                }
+                add(PlayerOption(stringResource(R.string.player_zoom), stringResource(if (state.zoom) R.string.player_zoom_fill else R.string.player_normal), false, onZoom))
+                if (state.room == null) add(PlayerOption(stringResource(R.string.player_speed), speedName, false) { if (speedAsList) onOpen(PlayerMenu.Speed) else onSpeed(org.arcmediaserver.android.playback.PlayerOsd.nextSpeed(speeds, state.speed)) })
+                add(PlayerOption(stringResource(R.string.player_quality), qualityNow, false) { onOpen(PlayerMenu.Quality) })
+                if (plan.versions.size > 1) {
+                    val current = plan.versions.firstOrNull { it.fileId == plan.fileId }?.let { versionName(it).first }
+                    add(PlayerOption(stringResource(R.string.player_version), current, false) { onOpen(PlayerMenu.Version) })
+                }
+                add(PlayerOption(stringResource(R.string.player_info), null, false) { onOpen(PlayerMenu.Info) })
+            }
+        }
+        PlayerMenu.Together -> {
+            // Who's here and how they're doing, then Leave, and the host's End for everyone.
+            title = stringResource(R.string.together_title)
+            val room = state.room
+            options = if (room == null) emptyList() else buildList {
+                room.participants.forEach { p ->
+                    val name = if (p.id == room.selfId) stringResource(R.string.together_you, p.name) else p.name
+                    val status = org.arcmediaserver.android.ui.together.statusOf(p)
+                    add(PlayerOption(name, if (p.id == room.hostId) stringResource(R.string.together_host) + " · " + status else status, false) {})
+                }
+                if (room.hosting && roomCode != null) add(PlayerOption(stringResource(R.string.together_code), org.arcmediaserver.android.data.WatchCode.format(roomCode), false) {})
+                if (room.hosting && onInvite != null) add(PlayerOption(stringResource(R.string.together_invite_people), null, false, onInvite))
+                if (room.hosting && onNewCode != null) add(PlayerOption(stringResource(R.string.together_new_code), null, false, onNewCode))
+                add(PlayerOption(stringResource(R.string.together_leave), null, false, onLeaveRoom))
+                if (room.hosting) add(PlayerOption(stringResource(R.string.together_end_for_everyone), null, false, onEndRoom))
+            }
+        }
+        PlayerMenu.Audio -> {
+            title = stringResource(R.string.player_audio)
+            options = plan.audioTracks.mapIndexed { i, t -> PlayerOption(audioName(t, i), audioDetail(t), t.index == plan.audioStream) { onAudio(t.index) } }
+        }
+        PlayerMenu.Subtitles -> {
+            title = stringResource(R.string.player_subtitles)
+            val offset = org.arcmediaserver.android.playback.SubtitleTiming.offsetFor(state.subtitleOffsets, plan.fileId, state.subtitle)
+            options = listOf(PlayerOption(stringResource(R.string.player_subtitles_off), null, state.subtitle == null) { onSubtitle(null) }) +
+                // Picture tracks too (PGS, VobSub): choosing one restarts the film with it burned in.
+                plan.subtitleTracks.mapIndexedNotNull { i, t ->
+                    if (t !in org.arcmediaserver.android.playback.BurnIn.offered(plan.subtitleTracks)) null
+                    else PlayerOption(subtitleName(t, i), subtitleDetail(t), state.subtitle?.id == t.id) { onSubtitle(t) }
+                } +
+                // Timing, as the web player's, for the text subtitles shown now.
+                if (org.arcmediaserver.android.playback.SubtitleTiming.adjustable(state.subtitle)) {
+                    listOf(PlayerOption(stringResource(R.string.player_subtitle_timing), stringResource(R.string.player_timing_seconds, timingSeconds(offset)), false) { onOpen(PlayerMenu.SubtitleTiming) })
+                } else emptyList()
+            if (state.subtitle != null && !org.arcmediaserver.android.playback.SubtitleTiming.adjustable(state.subtitle)) {
+                body = stringResource(if (state.subtitle.image) R.string.player_timing_picture else R.string.player_timing_text_only)
+            }
+        }
+        PlayerMenu.SubtitleTiming -> {
+            // Nudges apply at once and the menu stays open, so the line can be matched by eye.
+            title = stringResource(R.string.player_subtitle_timing)
+            val offset = org.arcmediaserver.android.playback.SubtitleTiming.offsetFor(state.subtitleOffsets, plan.fileId, state.subtitle)
+            val max = org.arcmediaserver.android.playback.SubtitleTiming.MAX_MS
+            val step = org.arcmediaserver.android.playback.SubtitleTiming.STEP_MS
+            body = when {
+                offset > 0 -> stringResource(R.string.player_timing_later, timingSeconds(offset))
+                offset < 0 -> stringResource(R.string.player_timing_earlier, timingSeconds(offset))
+                else -> stringResource(R.string.player_timing_zero)
+            }
+            // The choices stay put (the focus mustn't lose its row); at ±10 s a nudge does nothing.
+            options = listOf(
+                PlayerOption(stringResource(R.string.player_timing_show_earlier), null, false) { if (offset > -max) onShiftSubtitles(-step) },
+                PlayerOption(stringResource(R.string.player_timing_show_later), null, false) { if (offset < max) onShiftSubtitles(step) },
+                PlayerOption(stringResource(R.string.player_timing_reset), null, false) { onShiftSubtitles(null) },
+            )
+        }
+        PlayerMenu.Version -> {
+            title = stringResource(R.string.player_version)
+            options = plan.versions.map { v -> versionName(v).let { (n, d) -> PlayerOption(n, d.ifBlank { null }, v.fileId == plan.fileId) { onVersion(v.fileId) } } }
+        }
+        PlayerMenu.Quality -> {
+            title = stringResource(R.string.player_quality)
+            val cap = plan.serverLimitKbps
+            val choices = listOf(-1, 0) + qualities.filter { (plan.sourceKbps == 0 || it < plan.sourceKbps) && (cap == 0 || it < cap) }
+            options = choices.map { q ->
+                val name = when {
+                    q == -1 -> stringResource(R.string.player_automatic)
+                    q > 0 -> qualityName(q)
+                    cap > 0 -> stringResource(R.string.player_maximum_capped, qualityName(cap))
+                    else -> stringResource(R.string.player_original)
+                }
+                // Automatic shows what it's playing at now, once it has stepped down.
+                val detail = if (q == -1 && state.quality == -1 && state.automaticKbps > 0) stringResource(R.string.player_automatic_now, qualityName(state.automaticKbps)) else null
+                PlayerOption(name, detail, q == state.quality) { onQuality(q) }
+            }
+            body = listOfNotNull(
+                stringResource(R.string.player_automatic_hint).takeIf { state.quality == -1 },
+                stringResource(R.string.player_away_limit, qualityName(cap)).takeIf { cap > 0 },
+            ).joinToString(" ").ifBlank { null }
+        }
+        PlayerMenu.Chapters -> {
+            title = stringResource(R.string.player_chapters)
+            val at = chapterAt(plan.chapters, state.positionMs)
+            options = plan.chapters.mapIndexed { i, c ->
+                PlayerOption(c.title?.takeIf { it.isNotBlank() } ?: stringResource(R.string.player_chapter_number, i + 1), clock(c.startMs), i == at) { onChapter(c.startMs) }
+            }
+        }
+        PlayerMenu.Speed -> {
+            title = stringResource(R.string.player_speed)
+            options = speeds.map { s -> PlayerOption(if (s == 1f) stringResource(R.string.player_normal) else "${s.toString().removeSuffix(".0")}×", null, s == state.speed) { onSpeed(s) } }
+        }
+        PlayerMenu.Info, PlayerMenu.None -> {
+            val (t, d) = methodLabel(plan)
+            title = t
+            body = d
+            options = emptyList()
+        }
+    }
+    return PlayerMenuContent(title, body, options)
+}
+
+/** The TV's player menus, as floating lists over the controls. */
 @Composable
 internal fun PlayerMenuPanel(
     menu: PlayerMenu,
@@ -575,134 +737,12 @@ internal fun PlayerMenuPanel(
     var shown by remember { mutableStateOf(menu) }
     if (menu != PlayerMenu.None) shown = menu
     AnimatedVisibility(menu != PlayerMenu.None, enter = slideInVertically { it / 8 } + fadeIn(), exit = slideOutVertically { it / 8 } + fadeOut()) {
-        val title: String
-        var body: String? = null
-        val options: List<Option>
-        when (shown) {
-            PlayerMenu.Playback -> {
-                // The Apple TV app's Playback menu: Zoom Mode, Playback Speed, Quality, Version, and
-                // the playback information (stats for nerds).
-                title = stringResource(R.string.player_playback)
-                val speedName = if (state.speed == 1f) stringResource(R.string.player_normal) else "${state.speed.toString().removeSuffix(".0")}×"
-                val qualityNow = when {
-                    state.quality == -1 -> stringResource(R.string.player_automatic)
-                    state.quality > 0 -> qualityName(state.quality)
-                    else -> stringResource(R.string.player_original)
-                }
-                options = buildList {
-                    // In a room, the room is first; speed is the room's (everyone plays at 1×).
-                    state.room?.let { room ->
-                        add(Option(stringResource(R.string.together_title), pluralStringResource(R.plurals.together_in_room, room.participants.size, room.participants.size), false) { onOpen(PlayerMenu.Together) })
-                    }
-                    add(Option(stringResource(R.string.player_zoom), stringResource(if (state.zoom) R.string.player_zoom_fill else R.string.player_normal), false, onZoom))
-                    if (state.room == null) add(Option(stringResource(R.string.player_speed), speedName, false) { onSpeed(org.arcmediaserver.android.playback.PlayerOsd.nextSpeed(speeds, state.speed)) })
-                    add(Option(stringResource(R.string.player_quality), qualityNow, false) { onOpen(PlayerMenu.Quality) })
-                    if (plan.versions.size > 1) {
-                        val current = plan.versions.firstOrNull { it.fileId == plan.fileId }?.let { versionName(it).first }
-                        add(Option(stringResource(R.string.player_version), current, false) { onOpen(PlayerMenu.Version) })
-                    }
-                    add(Option(stringResource(R.string.player_info), null, false) { onOpen(PlayerMenu.Info) })
-                }
-            }
-            PlayerMenu.Together -> {
-                // Who's here and how they're doing, then Leave, and the host's End for everyone.
-                title = stringResource(R.string.together_title)
-                val room = state.room
-                options = if (room == null) emptyList() else buildList {
-                    room.participants.forEach { p ->
-                        val name = if (p.id == room.selfId) stringResource(R.string.together_you, p.name) else p.name
-                        val status = org.arcmediaserver.android.ui.together.statusOf(p)
-                        add(Option(name, if (p.id == room.hostId) stringResource(R.string.together_host) + " · " + status else status, false) {})
-                    }
-                    if (room.hosting && roomCode != null) add(Option(stringResource(R.string.together_code), org.arcmediaserver.android.data.WatchCode.format(roomCode), false) {})
-                    if (room.hosting && onInvite != null) add(Option(stringResource(R.string.together_invite_people), null, false, onInvite))
-                    if (room.hosting && onNewCode != null) add(Option(stringResource(R.string.together_new_code), null, false, onNewCode))
-                    add(Option(stringResource(R.string.together_leave), null, false, onLeaveRoom))
-                    if (room.hosting) add(Option(stringResource(R.string.together_end_for_everyone), null, false, onEndRoom))
-                }
-            }
-            PlayerMenu.Audio -> {
-                title = stringResource(R.string.player_audio)
-                options = plan.audioTracks.mapIndexed { i, t -> Option(audioName(t, i), audioDetail(t), t.index == plan.audioStream) { onAudio(t.index) } }
-            }
-            PlayerMenu.Subtitles -> {
-                title = stringResource(R.string.player_subtitles)
-                val offset = org.arcmediaserver.android.playback.SubtitleTiming.offsetFor(state.subtitleOffsets, plan.fileId, state.subtitle)
-                options = listOf(Option(stringResource(R.string.player_subtitles_off), null, state.subtitle == null) { onSubtitle(null) }) +
-                    // Picture tracks too (PGS, VobSub): choosing one restarts the film with it burned in.
-                    plan.subtitleTracks.mapIndexedNotNull { i, t ->
-                        if (t !in org.arcmediaserver.android.playback.BurnIn.offered(plan.subtitleTracks)) null
-                        else Option(subtitleName(t, i), subtitleDetail(t), state.subtitle?.id == t.id) { onSubtitle(t) }
-                    } +
-                    // Timing, as the web player's, for the text subtitles shown now.
-                    if (org.arcmediaserver.android.playback.SubtitleTiming.adjustable(state.subtitle)) {
-                        listOf(Option(stringResource(R.string.player_subtitle_timing), stringResource(R.string.player_timing_seconds, timingSeconds(offset)), false) { onOpen(PlayerMenu.SubtitleTiming) })
-                    } else emptyList()
-                if (state.subtitle != null && !org.arcmediaserver.android.playback.SubtitleTiming.adjustable(state.subtitle)) {
-                    body = stringResource(if (state.subtitle.image) R.string.player_timing_picture else R.string.player_timing_text_only)
-                }
-            }
-            PlayerMenu.SubtitleTiming -> {
-                // Nudges apply at once and the menu stays open, so the line can be matched by eye.
-                title = stringResource(R.string.player_subtitle_timing)
-                val offset = org.arcmediaserver.android.playback.SubtitleTiming.offsetFor(state.subtitleOffsets, plan.fileId, state.subtitle)
-                val max = org.arcmediaserver.android.playback.SubtitleTiming.MAX_MS
-                val step = org.arcmediaserver.android.playback.SubtitleTiming.STEP_MS
-                body = when {
-                    offset > 0 -> stringResource(R.string.player_timing_later, timingSeconds(offset))
-                    offset < 0 -> stringResource(R.string.player_timing_earlier, timingSeconds(offset))
-                    else -> stringResource(R.string.player_timing_zero)
-                }
-                // The choices stay put (the focus mustn't lose its row); at ±10 s a nudge does nothing.
-                options = listOf(
-                    Option(stringResource(R.string.player_timing_show_earlier), null, false) { if (offset > -max) onShiftSubtitles(-step) },
-                    Option(stringResource(R.string.player_timing_show_later), null, false) { if (offset < max) onShiftSubtitles(step) },
-                    Option(stringResource(R.string.player_timing_reset), null, false) { onShiftSubtitles(null) },
-                )
-            }
-            PlayerMenu.Version -> {
-                title = stringResource(R.string.player_version)
-                options = plan.versions.map { v -> versionName(v).let { (n, d) -> Option(n, d.ifBlank { null }, v.fileId == plan.fileId) { onVersion(v.fileId) } } }
-            }
-            PlayerMenu.Quality -> {
-                title = stringResource(R.string.player_quality)
-                val cap = plan.serverLimitKbps
-                val choices = listOf(-1, 0) + qualities.filter { (plan.sourceKbps == 0 || it < plan.sourceKbps) && (cap == 0 || it < cap) }
-                options = choices.map { q ->
-                    val name = when {
-                        q == -1 -> stringResource(R.string.player_automatic)
-                        q > 0 -> qualityName(q)
-                        cap > 0 -> stringResource(R.string.player_maximum_capped, qualityName(cap))
-                        else -> stringResource(R.string.player_original)
-                    }
-                    // Automatic shows what it's playing at now, once it has stepped down.
-                    val detail = if (q == -1 && state.quality == -1 && state.automaticKbps > 0) stringResource(R.string.player_automatic_now, qualityName(state.automaticKbps)) else null
-                    Option(name, detail, q == state.quality) { onQuality(q) }
-                }
-                body = listOfNotNull(
-                    stringResource(R.string.player_automatic_hint).takeIf { state.quality == -1 },
-                    stringResource(R.string.player_away_limit, qualityName(cap)).takeIf { cap > 0 },
-                ).joinToString(" ").ifBlank { null }
-            }
-            PlayerMenu.Chapters -> {
-                title = stringResource(R.string.player_chapters)
-                val at = chapterAt(plan.chapters, state.positionMs)
-                options = plan.chapters.mapIndexed { i, c ->
-                    Option(c.title?.takeIf { it.isNotBlank() } ?: stringResource(R.string.player_chapter_number, i + 1), clock(c.startMs), i == at) { onChapter(c.startMs) }
-                }
-            }
-            PlayerMenu.Speed -> {
-                title = stringResource(R.string.player_speed)
-                options = speeds.map { s -> Option(if (s == 1f) stringResource(R.string.player_normal) else "${s.toString().removeSuffix(".0")}×", null, s == state.speed) { onSpeed(s) } }
-            }
-            PlayerMenu.Info, PlayerMenu.None -> {
-                val (t, d) = methodLabel(plan)
-                title = t
-                body = d
-                options = emptyList()
-            }
-        }
-        if (shown == PlayerMenu.Info) StatsPanel(title, body, statsRows(state, plan, stats, caps)) else OptionPanel(title, options, body)
+        val content = playerMenuContent(
+            shown, state, plan, onAudio, onSubtitle, onVersion, onQuality, onChapter, onSpeed,
+            onZoom = onZoom, onOpen = onOpen, onShiftSubtitles = onShiftSubtitles, onLeaveRoom = onLeaveRoom,
+            onEndRoom = onEndRoom, onNewCode = onNewCode, onInvite = onInvite, roomCode = roomCode,
+        )
+        if (shown == PlayerMenu.Info) StatsPanel(content.title, content.body, statsRows(state, plan, stats, caps)) else OptionPanel(content.title, content.options, content.body)
     }
 }
 
@@ -710,20 +750,21 @@ internal fun PlayerMenuPanel(
 @Composable
 fun methodLabel(p: PlaybackPlan): Pair<String, String> {
     val reasons = p.reasons.joinToString(", ")
+    val device = org.arcmediaserver.android.ui.components.thisDevice()
     return when (p.method) {
         "direct" -> stringResource(R.string.method_direct_title) to stringResource(R.string.method_direct)
-        "remux" -> stringResource(R.string.method_remux_title) to stringResource(R.string.method_remux, reasons)
+        "remux" -> stringResource(R.string.method_remux_title) to stringResource(R.string.method_remux, reasons, device)
         else -> stringResource(R.string.method_converting_title) to when {
-            !p.encoder.isNullOrBlank() && p.toneMapped -> stringResource(R.string.method_hardware_hdr, reasons, p.encoder)
-            !p.encoder.isNullOrBlank() -> stringResource(R.string.method_hardware, reasons, p.encoder)
-            p.toneMapped -> stringResource(R.string.method_software_hdr, reasons)
-            else -> stringResource(R.string.method_software, reasons)
+            !p.encoder.isNullOrBlank() && p.toneMapped -> stringResource(R.string.method_hardware_hdr, reasons, p.encoder, device)
+            !p.encoder.isNullOrBlank() -> stringResource(R.string.method_hardware, reasons, p.encoder, device)
+            p.toneMapped -> stringResource(R.string.method_software_hdr, reasons, device)
+            else -> stringResource(R.string.method_software, reasons, device)
         }
     }
 }
 
 @Composable
-private fun OptionPanel(title: String, options: List<Option>, body: String?) {
+private fun OptionPanel(title: String, options: List<PlayerOption>, body: String?) {
     val focus = remember { FocusRequester() }
     // The Apple TV app's floating list, over the controls' buttons (owner, 31 October).
     MenuFloat(380.dp) {
@@ -814,7 +855,7 @@ internal fun statsRows(
             caps.dolbyVisionProfiles?.let { p -> "DV " + p.joinToString("/") { "P$it" } },
             caps.audioPassthrough.takeIf { it.isNotEmpty() }?.let { a -> stringResource(R.string.stats_passthrough_list, a.joinToString(", ")) },
         ).joinToString(" · ")
-        add(stringResource(R.string.stats_this_tv) to tv)
+        add(stringResource(if (org.arcmediaserver.android.ui.components.onTv()) R.string.stats_this_tv else R.string.stats_this_device) to tv)
     }
 }
 

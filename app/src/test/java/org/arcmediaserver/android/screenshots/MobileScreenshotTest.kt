@@ -29,6 +29,9 @@ import org.arcmediaserver.android.ui.mobile.FilterChoices
 import org.arcmediaserver.android.ui.mobile.SheetBody
 import org.arcmediaserver.android.ui.mobile.MenuEntries
 import org.arcmediaserver.android.ui.mobile.PlaylistList
+import org.arcmediaserver.android.ui.mobile.PlayerSheetPage
+import org.arcmediaserver.android.ui.mobile.RatingList
+import org.arcmediaserver.android.ui.mobile.VersionList
 import org.arcmediaserver.android.ui.mobile.MobilePlaylists
 import org.arcmediaserver.android.ui.mobile.MobileTitlesPage
 import org.arcmediaserver.android.ui.details.titleMenuEntries
@@ -57,6 +60,9 @@ import org.arcmediaserver.android.ui.theme.ArcColors
 import org.arcmediaserver.android.ui.theme.ArcMobileTheme
 import org.junit.Rule
 import org.junit.Test
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
+import org.arcmediaserver.android.ui.player.PlayerMenu
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
@@ -346,9 +352,91 @@ class MobileScreenshotTest {
         Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.DarkGray)) {
             Controls(
                 PlayerUiState(item = Fixtures.seasons[0].episodes[2], plan = Fixtures.plan, loading = false, playing = true, positionMs = 600_000, durationMs = Fixtures.plan.durationMs),
-                dragMs = null, onDrag = {}, onDragEnd = {}, onTogglePlay = {}, onSeekBy = {}, onTracks = {}, onClose = {},
+                dragMs = null, onDrag = {}, onDragEnd = {}, onTogglePlay = {}, onSeekBy = {}, onTracks = {}, onSettings = {}, onClose = {},
             )
         }
+    }
+
+    private val playing = PlayerUiState(
+        item = Fixtures.seasons[0].episodes[2], plan = Fixtures.plan, loading = false, playing = true,
+        positionMs = 600_000, durationMs = Fixtures.plan.durationMs, subtitle = Fixtures.plan.subtitleTracks[0],
+        subtitleOffsets = mapOf("1:s:3" to 500L),
+    )
+
+    /** A page of the player's sheet over the paused video, as wide as Material's sheet gets sideways. */
+    private fun playerSheet(name: String, page: PlayerMenu, state: PlayerUiState = playing, back: Boolean = true) = shot(name) {
+        Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.DarkGray)) {
+            Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.5f)), contentAlignment = androidx.compose.ui.Alignment.BottomCenter) {
+                androidx.compose.foundation.layout.Column(
+                    Modifier.widthIn(max = 640.dp).fillMaxWidth().heightIn(max = 360.dp)
+                        .background(ArcColors.Surface2, androidx.compose.foundation.shape.RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+                        .padding(top = 22.dp),
+                ) {
+                    PlayerSheetPage(
+                        page, state, state.plan!!,
+                        info = listOf("Video" to "HEVC · 3840×1608 · 23.976 fps", "Dynamic range" to "HDR10", "Audio" to "E-AC-3 5.1"),
+                        onBack = if (back) { {} } else null, onOpen = {}, onAudio = {}, onSubtitle = {}, onVersion = {}, onQuality = {},
+                        onChapter = {}, onSpeed = {}, onZoom = {}, onShiftSubtitles = {},
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w891dp-h411dp-land-xxhdpi")
+    fun playerPlayback() = playerSheet("phone-player-playback", PlayerMenu.Playback, back = false)
+
+    @Test
+    @Config(qualifiers = "w891dp-h411dp-land-xxhdpi")
+    fun playerTracks() = playerSheet("phone-player-tracks", PlayerMenu.Subtitles, back = false)
+
+    @Test
+    @Config(qualifiers = "w891dp-h411dp-land-xxhdpi")
+    fun playerQuality() = playerSheet("phone-player-quality", PlayerMenu.Quality, playing.copy(automaticKbps = 4000))
+
+    @Test
+    @Config(qualifiers = "w891dp-h411dp-land-xxhdpi")
+    fun playerSpeed() = playerSheet("phone-player-speed", PlayerMenu.Speed, playing.copy(speed = 1.25f))
+
+    @Test
+    @Config(qualifiers = "w891dp-h411dp-land-xxhdpi")
+    fun playerChapters() = playerSheet("phone-player-chapters", PlayerMenu.Chapters, playing.copy(positionMs = 1_500_000))
+
+    @Test
+    @Config(qualifiers = "w891dp-h411dp-land-xxhdpi")
+    fun playerTiming() = playerSheet("phone-player-timing", PlayerMenu.SubtitleTiming)
+
+    @Test
+    @Config(qualifiers = "w891dp-h411dp-land-xxhdpi")
+    fun playerInfo() = playerSheet("phone-player-info", PlayerMenu.Info)
+
+    @Test
+    fun ratingSheet() = shot("phone-rating-sheet") {
+        val item = Fixtures.movieWithFile.copy(userData = Fixtures.movieWithFile.userData?.copy(rating = 8))
+        Sheet { SheetBody(item) { RatingList(item, onRate = {}) } }
+    }
+
+    /** Dune with three versions: the 4K HDR file, a 1080p copy and a Director's Cut. */
+    private val versions = run {
+        val file = Fixtures.movieWithFile.files[0]
+        val hd = file.copy(id = 12, size = 14_800_000_000, streams = listOf(file.streams[0].copy(width = 1920, height = 804, colorTransfer = "bt709", colorPrimaries = "bt709", codec = "h264")) + file.streams.drop(1))
+        Fixtures.movieWithFile.copy(files = listOf(file, hd, file.copy(id = 13, edition = "Director's Cut")), userData = Fixtures.movieWithFile.userData?.copy(rating = 8))
+    }
+
+    @Test
+    fun titleMenu() = shot("phone-title-menu") {
+        // A title page's More, now with Play Version (it has three) and Rate (with its stars).
+        Sheet {
+            SheetBody(versions) {
+                MenuEntries(titleMenuEntries(versions, onWatched = {}, onWatchlist = {}, onMediaInfo = {}, onQueue = {}, onPlayVersion = {}, onAddToPlaylist = {}, onRate = {}), onClose = {})
+            }
+        }
+    }
+
+    @Test
+    fun versionSheet() = shot("phone-version-sheet") {
+        Sheet { SheetBody(versions) { VersionList(versions, onPlay = {}) } }
     }
 
     @Test
