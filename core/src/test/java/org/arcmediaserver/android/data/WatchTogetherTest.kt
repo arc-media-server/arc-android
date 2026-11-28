@@ -83,6 +83,19 @@ class WatchTogetherTest {
     }
 
     @Test
+    fun `Arc's started keeps the lobby for a room made from a resume point`() {
+        // Made at 1:03:21 and paused: nobody has played it yet.
+        assertFalse(RoomSync.startedOnce(room(position = 3_801_000).copy(started = false)))
+        assertTrue(RoomSync.startedOnce(room(position = 3_801_000).copy(started = true)))
+        // Paused again at 0 after playing: still started.
+        assertTrue(RoomSync.startedOnce(room().copy(started = true)))
+        val decoded = ArcJson.decodeFromString(WatchRoom.serializer(), """{"id":"r1","state":"paused","position_ms":3801000,"started":false}""")
+        assertEquals(false, decoded.started)
+        assertFalse(RoomSync.startedOnce(decoded))
+        assertNull(ArcJson.decodeFromString(WatchRoom.serializer(), """{"id":"r1"}""").started)
+    }
+
+    @Test
     fun `a room decodes with the host, this TV and unknown fields`() {
         val r = ArcJson.decodeFromString(
             WatchRoom.serializer(),

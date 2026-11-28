@@ -41,6 +41,11 @@ data class WatchRoom(
     @SerialName("host_name") val hostName: String? = null,
     @SerialName("self_id") val selfId: String = "",
     @SerialName("changed_by") val changedBy: String? = null,
+    /**
+     * Whether someone has pressed Play in this room yet (arc-media-server#487). A room made from a
+     * resume point is paused past 0 before anyone plays it. Older servers leave it out (null).
+     */
+    val started: Boolean? = null,
     /** False when this profile may not play the room's current title (then no item is sent). */
     val available: Boolean = true,
     @SerialName("item_id") val itemId: String? = null,
@@ -181,6 +186,9 @@ object RoomSync {
         }
     }
 
-    /** The lobby shows until the room first plays, or when it was already under way on joining. */
-    fun startedOnce(room: WatchRoom): Boolean = room.state != "paused" || room.positionMs > 0
+    /**
+     * The lobby shows until the room first plays. Arc says so with `started`; older servers leave
+     * it out, and then a room that isn't paused, or is past 0, counts as started.
+     */
+    fun startedOnce(room: WatchRoom): Boolean = room.started ?: (room.state != "paused" || room.positionMs > 0)
 }
