@@ -334,6 +334,93 @@ class MobileScreenshotTest {
         )
     }
 
+    // --- Downloads ---
+
+    private fun dl(item: Item, key: String, state: org.arcmediaserver.android.downloads.DownloadState, done: Long = 0, total: Long = 0, percent: Int? = null, paused: Boolean = false, problem: String? = null, position: Long = 0) =
+        org.arcmediaserver.android.downloads.LocalDownload(
+            key = key, server = "http://192.168.1.20:8099/", profileId = "p1", itemId = item.id, fileId = 1, kind = item.kind, title = item.title, year = item.year,
+            seriesTitle = item.seriesTitle, season = item.seasonNumber, episode = item.episodeNumber, durationMs = 5_400_000, state = state,
+            bytesDone = done, bytesTotal = total, preparePercent = percent, paused = paused, problem = problem, positionMs = position, createdAt = 0,
+        )
+
+    private val gb = 1_000_000_000L
+    private val episodes get() = Fixtures.seasons[0].episodes
+    private val downloadList get() = listOf(
+        dl(Fixtures.movies[1], "a", org.arcmediaserver.android.downloads.DownloadState.Downloading, done = (1.2 * gb).toLong(), total = (3.4 * gb).toLong()),
+        dl(episodes[1], "b", org.arcmediaserver.android.downloads.DownloadState.Preparing, percent = 42),
+        dl(episodes[2], "c", org.arcmediaserver.android.downloads.DownloadState.Queued),
+        dl(Fixtures.movies[2], "d", org.arcmediaserver.android.downloads.DownloadState.Downloading, done = (0.4 * gb).toLong(), total = (1.8 * gb).toLong(), paused = true),
+        dl(Fixtures.movies[3], "e", org.arcmediaserver.android.downloads.DownloadState.Failed, problem = "no_space"),
+        dl(Fixtures.movies[0], "f", org.arcmediaserver.android.downloads.DownloadState.Available, done = (2.1 * gb).toLong(), total = (2.1 * gb).toLong(), position = 1_800_000),
+        dl(episodes[0], "g", org.arcmediaserver.android.downloads.DownloadState.Available, done = (0.6 * gb).toLong(), total = (0.6 * gb).toLong()),
+    )
+    private val byId get() = (Fixtures.movies + episodes).associateBy { it.id }
+    private val noActions = org.arcmediaserver.android.ui.mobile.DownloadActions({}, {}, {}, {}, {}, openDownloads = {})
+
+    @Test
+    fun downloads() = shot("phone-downloads") {
+        org.arcmediaserver.android.ui.mobile.MobileDownloadsScreen(
+            downloadList.map { d -> d to byId.getValue(d.itemId).copy(userData = org.arcmediaserver.android.data.UserData(positionMs = d.positionMs)) },
+            free = 23_400_000_000, actions = noActions, onBack = {},
+        )
+    }
+
+    @Test
+    fun downloadsEmpty() = shot("phone-downloads-empty") {
+        org.arcmediaserver.android.ui.mobile.MobileDownloadsScreen(emptyList(), free = 23_400_000_000, actions = noActions, onBack = {})
+    }
+
+    @Test
+    fun downloadSheet() = shot("phone-download-sheet") {
+        Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.BottomCenter) {
+            Box(Modifier.fillMaxWidth().background(ArcColors.Surface).padding(top = 24.dp)) {
+                org.arcmediaserver.android.ui.mobile.DownloadSheetBody(downloadList[0], noActions, onDismiss = {})
+            }
+        }
+    }
+
+    private fun detailsDownloads(list: List<org.arcmediaserver.android.downloads.LocalDownload>) =
+        org.arcmediaserver.android.ui.mobile.DetailsDownloads(of = { id -> list.firstOrNull { it.itemId == id } }, canDownload = true, onDownload = {}, onSeason = {}, onOpen = {})
+
+    @Test
+    fun filmDownloading() = shot("phone-film-downloading") {
+        val d = dl(Fixtures.movieWithFile, "x", org.arcmediaserver.android.downloads.DownloadState.Downloading, done = (2.1 * gb).toLong(), total = (3.4 * gb).toLong())
+        MobileDetailsScreen(Details(Fixtures.movieWithFile), onPlay = { _: Item, _: Long -> }, onWatched = {}, onWatchlist = {}, onShuffle = null, onOpen = {}, onPerson = {}, onMore = {}, downloads = detailsDownloads(listOf(d)))
+    }
+
+    @Test
+    fun showDownloads() = shot("phone-show-downloads") {
+        val list = listOf(
+            dl(episodes[0], "a", org.arcmediaserver.android.downloads.DownloadState.Available, total = gb, done = gb),
+            dl(episodes[1], "b", org.arcmediaserver.android.downloads.DownloadState.Downloading, done = gb / 3, total = gb),
+            dl(episodes[2], "c", org.arcmediaserver.android.downloads.DownloadState.Queued),
+        )
+        val ep = episodes[1]
+        MobileDetailsScreen(
+            Details(Fixtures.show, Fixtures.seasons, next = ep, focus = ep, initialSeason = 0),
+            onPlay = { _: Item, _: Long -> }, onWatched = {}, onWatchlist = {}, onShuffle = {}, onOpen = {}, onPerson = {},
+            downloads = detailsDownloads(list),
+        )
+    }
+
+    @Test
+    fun settingsDownloads() = shot("phone-settings-downloads") {
+        MobileSettingsScreen(
+            SettingsUiState(
+                prefs = LoadState.Ready(org.arcmediaserver.android.data.Prefs()),
+                serverName = "Living Room",
+                profile = Fixtures.profiles[0],
+                address = "http://192.168.1.20:8099",
+                health = org.arcmediaserver.android.data.Health("Living Room", "0.9.0", 1),
+            ),
+            onBack = {}, onChange = { _, _, _ -> }, onRetry = {}, onSwitchProfile = {}, onSwitchServer = {}, onSignOut = {},
+            download = org.arcmediaserver.android.ui.mobile.DownloadSettings(
+                "720p",
+                listOf(org.arcmediaserver.android.data.DownloadQuality("1080p", 1080, 8000), org.arcmediaserver.android.data.DownloadQuality("720p", 720, 4000), org.arcmediaserver.android.data.DownloadQuality("480p", 480, 1500)),
+            ) {},
+        )
+    }
+
     @Test
     fun person() = shot("phone-person") {
         MobilePersonScreen(Fixtures.person, onOpen = {})

@@ -591,4 +591,51 @@
     <string name="diagnostics_sent">Logs sent.</string>
     <string name="diagnostics_unsupported">Update your Arc server to send logs.</string>
     <string name="diagnostics_failed">Could not send logs. Try again.</string>
+
+    <!-- Downloads (the phone and tablet) -->
+    <string name="downloads_title">Downloads</string>
+    <string name="downloads_empty">Nothing downloaded yet. Download a film or an episode from its page to watch it without a connection.</string>
+    <string name="downloads_free">%1$s free on this device</string>
+    <string name="downloads_go">Go to Downloads</string>
+    <string name="download_action">Download</string>
+    <string name="download_season">Download Season</string>
+    <plurals name="download_season_queued">
+        <item quantity="one">%1$d episode added to Downloads.</item>
+        <item quantity="other">%1$d episodes added to Downloads.</item>
+    </plurals>
+    <string name="download_season_done">This season is already downloaded.</string>
+    <string name="download_done">Downloaded</string>
+    <string name="download_queued">Waiting to download</string>
+    <string name="download_preparing">Arc is preparing it…</string>
+    <string name="download_preparing_percent">Arc is preparing it… %1$d%%</string>
+    <string name="download_progress">%1$s of %2$s</string>
+    <string name="download_percent">%1$d%%</string>
+    <string name="download_verifying">Checking the download…</string>
+    <string name="download_paused">Paused</string>
+    <string name="download_waiting">Waiting for a connection</string>
+    <string name="download_failed">Didn\'t download</string>
+    <string name="download_problem_no_space">There isn\'t enough space on this device.</string>
+    <string name="download_problem_not_downloadable">This file can\'t be downloaded.</string>
+    <string name="download_problem_not_allowed">This profile can\'t download from Arc.</string>
+    <string name="download_problem_damaged">The download arrived damaged. Try again.</string>
+    <string name="download_problem_gone">Arc no longer has this download. Try again.</string>
+    <string name="download_problem_server_full">Arc ran out of room for smaller copies. Try again later, or choose Original.</string>
+    <string name="download_problem_failed">Arc couldn\'t prepare it.</string>
+    <string name="download_pause">Pause</string>
+    <string name="download_resume">Resume</string>
+    <string name="download_retry">Try Again</string>
+    <string name="download_delete">Delete Download</string>
+    <string name="download_unavailable">Downloads aren\'t available for this profile.</string>
+    <string name="download_quality">Download Quality</string>
+    <string name="download_quality_original">Original</string>
+    <string name="download_quality_preset">%1$s · up to %2$s Mbps</string>
+    <string name="download_quality_note">Arc makes a smaller copy when the file is bigger than this. Original keeps every audio and subtitle track.</string>
+    <string name="download_episode_line">%1$s · %2$s</string>
+    <string name="signout_downloads_title">Delete this profile\'s downloads?</string>
+    <string name="signout_downloads_body">They stay on this device unless you delete them, and show again when this profile signs in.</string>
+    <string name="signout_downloads_delete">Delete Downloads</string>
+    <string name="signout_downloads_keep">Keep Them</string>
+    <string name="notification_downloads">Downloads</string>
+    <string name="notification_downloading">Downloading %1$s</string>
+    <string name="notification_preparing">Arc is preparing %1$s</string>
 </resources>

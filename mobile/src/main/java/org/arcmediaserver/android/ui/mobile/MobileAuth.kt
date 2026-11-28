@@ -97,7 +97,7 @@ internal fun AuthPage(content: @Composable () -> Unit) {
 }
 
 @Composable
-fun MobileLaunchRoute(onDestination: (Destination) -> Unit, onChangeServer: () -> Unit) {
+fun MobileLaunchRoute(onDestination: (Destination) -> Unit, onChangeServer: () -> Unit, onDownloads: () -> Unit = {}) {
     val vm = arcViewModel { LaunchViewModel(it) }
     val state by vm.state.collectAsStateWithLifecycle()
     val retrying by vm.retrying.collectAsStateWithLifecycle()
@@ -116,6 +116,10 @@ fun MobileLaunchRoute(onDestination: (Destination) -> Unit, onChangeServer: () -
             Spacer(Modifier.height(24.dp))
             Button(onClick = { vm.load(quiet = true) }, enabled = !retrying, modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(if (retrying) R.string.offline_trying else R.string.offline_try_again))
+            }
+            // Downloads play without Arc: offered while it can't be reached, as Plex does.
+            if (rememberMyDownloads().any { it.state == org.arcmediaserver.android.downloads.DownloadState.Available }) {
+                OutlinedButton(onClick = onDownloads, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { Text(stringResource(R.string.downloads_go)) }
             }
             OutlinedButton(onClick = onChangeServer, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { Text(stringResource(R.string.signin_change_server)) }
         }

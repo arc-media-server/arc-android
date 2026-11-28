@@ -103,11 +103,12 @@ fun MobilePlayerRoute(
     carryOn: Boolean,
     fileId: Long?,
     onClose: () -> Unit,
+    download: String? = null,
     onPlayNextEntry: (Item, String?) -> Unit,
 ) {
     val context = LocalContext.current
     val container = (context.applicationContext as ArcApplication).container
-    val vm: PlayerViewModel = viewModel(factory = viewModelFactory { initializer { PlayerViewModel(container, context.applicationContext, itemId, startMs, entryId, carryOn, fileId, together = false) } })
+    val vm: PlayerViewModel = viewModel(factory = viewModelFactory { initializer { PlayerViewModel(container, context.applicationContext, itemId, startMs, entryId, carryOn, fileId, together = false, downloadKey = download) } })
     val state by vm.state.collectAsStateWithLifecycle()
     FullScreenLandscape()
     // Leaving the app while it plays carries on in a small window; closing that window (or leaving

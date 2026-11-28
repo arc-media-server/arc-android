@@ -90,8 +90,14 @@ fun MobileShell(
     onAccount: () -> Unit,
     onOpenCollection: (String) -> Unit = {},
     onOpenPlaylist: (String) -> Unit = {},
+    onDownloads: () -> Unit = {},
 ) {
     val browse = arcViewModel { BrowseViewModel(it) }
+    // Downloads is in the top bar when this profile may download or has downloads.
+    val downloads = (androidx.compose.ui.platform.LocalContext.current.applicationContext as org.arcmediaserver.android.ArcApplication).container.downloads
+    val access by downloads.access.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { downloads.checkAccess() }
+    val hasDownloads = rememberMyDownloads().isNotEmpty()
     val search = arcViewModel { SearchViewModel(it) }
     val state by browse.state.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableStateOf(MobileTab.Home) }
@@ -121,6 +127,7 @@ fun MobileShell(
         profile = profile,
         topBar = !(tab == MobileTab.Libraries && library != null),
         onAccount = onAccount,
+        onDownloads = onDownloads.takeIf { access?.any == true || hasDownloads },
     ) {
         when (tab) {
             MobileTab.Home -> MobileHomeContent(state, onCard = openCard, onRetry = browse::load, onRetryRow = browse::retryRow)
@@ -163,6 +170,7 @@ fun MobileShellFrame(
     profile: org.arcmediaserver.android.data.Profile?,
     topBar: Boolean,
     onAccount: () -> Unit,
+    onDownloads: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     val wide = LocalConfiguration.current.screenWidthDp >= 600
@@ -177,7 +185,7 @@ fun MobileShellFrame(
         Scaffold(
             modifier = Modifier.weight(1f),
             containerColor = ArcColors.Background,
-            topBar = { if (topBar) ShellTopBar(profile, onAccount) },
+            topBar = { if (topBar) ShellTopBar(profile, onAccount, onDownloads) },
             bottomBar = {
                 if (!wide) NavigationBar(containerColor = ArcColors.Surface) {
                     MobileTab.entries.forEach { t ->
@@ -211,10 +219,11 @@ private fun MobileTab.icon(): ImageVector = when (this) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ShellTopBar(profile: org.arcmediaserver.android.data.Profile?, onAccount: () -> Unit) {
+private fun ShellTopBar(profile: org.arcmediaserver.android.data.Profile?, onAccount: () -> Unit, onDownloads: (() -> Unit)?) {
     TopAppBar(
         title = { Image(painterResource(R.drawable.arc_logo), contentDescription = stringResource(R.string.app_name), modifier = Modifier.height(24.dp).aspectRatio(136.02f / 36.2f)) },
         actions = {
+            if (onDownloads != null) IconButton(onClick = onDownloads) { Icon(ArcIcons.Download, contentDescription = stringResource(R.string.downloads_title)) }
             IconButton(onClick = onAccount) {
                 if (profile != null) Avatar(profile, 32.dp) else Icon(ArcIcons.Settings, contentDescription = stringResource(R.string.nav_settings))
             }

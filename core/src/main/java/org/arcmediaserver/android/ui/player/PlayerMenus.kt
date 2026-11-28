@@ -214,7 +214,8 @@ fun playerMenuContent(
                 }
                 add(PlayerOption(stringResource(R.string.player_zoom), stringResource(if (state.zoom) R.string.player_zoom_fill else R.string.player_normal), false, onZoom))
                 if (state.room == null) add(PlayerOption(stringResource(R.string.player_speed), speedName, false) { if (speedAsList) onOpen(PlayerMenu.Speed) else onSpeed(org.arcmediaserver.android.playback.PlayerOsd.nextSpeed(speeds, state.speed)) })
-                add(PlayerOption(stringResource(R.string.player_quality), qualityNow, false) { onOpen(PlayerMenu.Quality) })
+                // A download plays as it was downloaded.
+                if (!state.offline) add(PlayerOption(stringResource(R.string.player_quality), qualityNow, false) { onOpen(PlayerMenu.Quality) })
                 if (plan.versions.size > 1) {
                     val current = plan.versions.firstOrNull { it.fileId == plan.fileId }?.let { versionName(it).first }
                     add(PlayerOption(stringResource(R.string.player_version), current, false) { onOpen(PlayerMenu.Version) })

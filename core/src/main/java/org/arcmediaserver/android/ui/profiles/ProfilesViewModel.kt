@@ -100,6 +100,7 @@ class ProfilesViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch {
             try {
                 api.chooseProfile(profile.id, pin)
+                container.session.profileId = profile.id
                 container.profileChanged()
                 learnServerName()
                 _state.update { it.copy(chosen = true) }

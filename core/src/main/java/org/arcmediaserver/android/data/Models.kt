@@ -27,6 +27,8 @@ data class Profile(
     val color: String = "violet",
     @SerialName("has_pin") val hasPin: Boolean = false,
     @SerialName("is_admin") val isAdmin: Boolean = false,
+    /** Whether an admin lets this profile download (admins always may). */
+    @SerialName("allow_downloads") val allowDownloads: Boolean = false,
 )
 
 @Serializable
@@ -609,12 +611,93 @@ data class Identity(
 data class Capabilities(
     @SerialName("api_version") val apiVersion: Int = 0,
     val features: Map<String, Feature> = emptyMap(),
+    /** The smaller copies Arc can make for downloading (downloads_converted), largest first. */
+    @SerialName("download_qualities") val downloadQualities: List<DownloadQuality> = emptyList(),
 ) {
     @Serializable
     data class Feature(val supported: Boolean = false, val available: Boolean = false, val allowed: Boolean = false)
 
     fun usable(key: String): Boolean = features[key]?.let { it.supported && it.available && it.allowed } == true
 }
+
+/** One of Arc's download presets: at most [maxHeight] lines and [videoKbps] of video. */
+@Serializable
+data class DownloadQuality(
+    val id: String,
+    @SerialName("max_height") val maxHeight: Int = 0,
+    @SerialName("video_kbps") val videoKbps: Int = 0,
+)
+
+/**
+ * A download Arc prepares for this profile and device (docs/DOWNLOADS-OFFLINE-API.md): the
+ * original file, or a smaller copy at [quality]. [state] is preparing, ready or failed.
+ */
+@Serializable
+data class DownloadInfo(
+    val id: String,
+    @SerialName("item_id") val itemId: String = "",
+    @SerialName("file_id") val fileId: Long = 0,
+    val mode: String = "original",
+    val quality: String? = null,
+    val state: String = "preparing",
+    val size: Long = 0,
+    val sha256: String? = null,
+    val revision: String? = null,
+    /** How far a smaller copy has got (0–99, 100 when ready); absent while queued and for originals. */
+    @SerialName("progress_percent") val progressPercent: Int? = null,
+    @SerialName("reason_code") val reasonCode: String? = null,
+    @SerialName("created_at") val createdAt: Long = 0,
+)
+
+@Serializable
+data class DownloadPage(val items: List<DownloadInfo> = emptyList(), val offset: Int = 0, val total: Int = 0)
+
+/** What a ready download is made of, fixed when Arc prepared it. */
+@Serializable
+data class DownloadManifest(
+    @SerialName("download_id") val downloadId: String,
+    val revision: String = "",
+    @SerialName("server_id") val serverId: String = "",
+    @SerialName("profile_id") val profileId: String = "",
+    val mode: String = "original",
+    val quality: String? = null,
+    val item: ManifestItem,
+    val assets: List<ManifestAsset> = emptyList(),
+    val unavailable: List<ManifestGap> = emptyList(),
+)
+
+@Serializable
+data class ManifestItem(
+    val id: String,
+    val kind: String = "movie",
+    val title: String = "",
+    val overview: String? = null,
+    val year: Int? = null,
+    @SerialName("series_id") val seriesId: String? = null,
+    @SerialName("series_title") val seriesTitle: String? = null,
+    val season: Int? = null,
+    val episode: Int? = null,
+    @SerialName("duration_ms") val durationMs: Long = 0,
+    val container: String? = null,
+    val streams: List<MediaStream> = emptyList(),
+)
+
+/** One file of a download: the media (role "media"), artwork or a caption file. */
+@Serializable
+data class ManifestAsset(
+    val id: String,
+    val role: String = "",
+    val url: String = "",
+    @SerialName("media_type") val mediaType: String = "",
+    val size: Long = 0,
+    val sha256: String = "",
+    val language: String? = null,
+    val forced: Boolean = false,
+    @SerialName("hearing_impaired") val hearingImpaired: Boolean = false,
+)
+
+@Serializable
+data class ManifestGap(val role: String = "", @SerialName("reason_code") val reasonCode: String = "", val language: String? = null)
 
 /**
  * This TV and profile's play queue, kept by Arc (so it's there again after the app restarts).

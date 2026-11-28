@@ -116,6 +116,8 @@ data class PlayerUiState(
     val room: org.arcmediaserver.android.data.WatchRoom? = null,
     /** Watch Together ended while this player was in the room (it plays on alone). */
     val roomEnded: org.arcmediaserver.android.data.RoomEnd? = null,
+    /** A download played from this device. */
+    val offline: Boolean = false,
 )
 
 /**
@@ -127,7 +129,8 @@ data class PlayerUiState(
 fun arcPlayer(context: Context, container: AppContainer, ass: AssHandler? = null): ExoPlayer {
     val renderers = (if (container.session.audioPassthrough) DefaultRenderersFactory(context) else DecodedAudioRenderers(context))
         .setEnableDecoderFallback(true)
-    val sources = DefaultMediaSourceFactory(context).setDataSourceFactory(OkHttpDataSource.Factory(container.mediaClient))
+    // Arc's streams through the signed-in client; downloads from this device's own files.
+    val sources = DefaultMediaSourceFactory(context).setDataSourceFactory(androidx.media3.datasource.DefaultDataSource.Factory(context, OkHttpDataSource.Factory(container.mediaClient)))
     if (ass != null) sources.setSubtitleParserFactory(ArcSubtitleParsers(AssSubtitleParserFactory(ass)))
     val player = ExoPlayer.Builder(context)
         .setRenderersFactory(if (ass != null) renderers.withAssSupport(ass) else renderers)
@@ -199,7 +202,15 @@ class PlayerViewModel(
     private val fileId: Long? = null,
     /** Played in this TV's Watch Together room: the room decides where and whether it plays. */
     private val together: Boolean = false,
+    /** A download on this device (its key): played from its files, with nothing asked of Arc. */
+    downloadKey: String? = null,
 ) : ViewModel() {
+    /** The download played, when it's one: its resume point and watched state stay on this device. */
+    private val offline: org.arcmediaserver.android.downloads.LocalDownload? =
+        downloadKey?.let { container.downloads.store.get(it) }?.takeIf { it.state == org.arcmediaserver.android.downloads.DownloadState.Available }
+    /** A download's tracks inside the file, by the id the menus use. */
+    private var embedded: Map<String, androidx.media3.common.TrackGroup> = emptyMap()
+    private var offlineTracksKnown = false
     private val api: ArcApi = container.api() ?: error("no server")
     private val log = ArcLog.Android
     private var currentCaps: PlayerCaps = container.playerCaps.also {
@@ -299,6 +310,10 @@ class PlayerViewModel(
             // The subtitle the app loaded from Arc is the one shown, not a track of the same
             // language inside the file.
             override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
+                if (offline != null) {
+                    offlineTracks(tracks)
+                    return
+                }
                 val ours = tracks.groups.firstOrNull { g -> g.type == C.TRACK_TYPE_TEXT && (0 until g.length).any { g.getTrackFormat(it).id?.contains("arc-") == true } } ?: return
                 if (ours.isSelected) return
                 player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
@@ -327,6 +342,12 @@ class PlayerViewModel(
 
             override fun onPlayerError(error: PlaybackException) = onStreamError(error)
         })
+        if (offline != null) startOffline(offline) else startOnline()
+        viewModelScope.launch { tick() }
+        viewModelScope.launch { drawCues() }
+    }
+
+    private fun startOnline() {
         val loadedPrefs = viewModelScope.async {
             runCatching { api.prefs() }.onFailure { log.warn("preferences failed to load: ${it.javaClass.simpleName}") }.getOrNull()
                 ?.also { container.applyPrefs(it) } ?: Prefs()
@@ -364,10 +385,65 @@ class PlayerViewModel(
             _state.update { it.copy(subtitleStyle = prefs.subtitleStyle, autoSkip = prefs.autoSkip) }
             load(startMs, fileId = fileId)
         }
-        viewModelScope.launch { tick() }
         if (roomSession != null) followRoom()
-        viewModelScope.launch { drawCues() }
         viewModelScope.launch { keepAlive() }
+    }
+
+    // --- a download, played from this device ---
+
+    /**
+     * Plays a download from its files: the title as it was saved, no queue or Up Next, the
+     * original's own audio and subtitle tracks (chosen with the player's menus, as Arc's), and the
+     * caption files that came with it. The profile's last preferences pick the first tracks.
+     */
+    private fun startOffline(d: org.arcmediaserver.android.downloads.LocalDownload) {
+        val media = d.media ?: return
+        val file = container.downloads.fileOf(d, media)
+        prefs = container.lastPrefs ?: Prefs()
+        val item = d.asItem { role -> d.assets.firstOrNull { it.role == role && it.done }?.let { a -> container.downloads.fileOf(d, a).toURI().toString() } }
+        val p = PlaybackPlan(
+            method = "direct",
+            url = file.toURI().toString(),
+            durationMs = d.durationMs,
+            fileId = d.fileId,
+            subtitleTracks = OfflineTracks.captions(d),
+        )
+        plan = p
+        log.info("playing a download from this device")
+        _state.update { it.copy(item = item, plan = p, durationMs = p.durationMs, quality = 0, autoPlay = false, offline = true, subtitleStyle = prefs.subtitleStyle, autoSkip = prefs.autoSkip) }
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
+        player.setMediaItem(MediaItem.Builder().setUri(p.url).build(), startMs)
+        player.prepare()
+        player.playWhenReady = true
+    }
+
+    /** The file's tracks, once the player has read them: the menus' audio and subtitle lists. */
+    private fun offlineTracks(tracks: androidx.media3.common.Tracks) {
+        val d = offline ?: return
+        val p = plan ?: return
+        val read = OfflineTracks.read(tracks)
+        embedded = read.groups
+        val subtitles = OfflineTracks.captions(d) + read.subtitles
+        val next = p.copy(audioTracks = read.audio, audioStream = read.selectedAudio ?: p.audioStream, subtitleTracks = subtitles)
+        plan = next
+        _state.update { it.copy(plan = next) }
+        if (!offlineTracksKnown && read.audio.isNotEmpty()) {
+            offlineTracksKnown = true
+            val first = chooseSubtitle(subtitles, prefs.subtitleLanguage, read.audio.find { it.index == next.audioStream }?.language, prefs.subtitleMode)
+            showOfflineSubtitle(first)
+        }
+    }
+
+    /** Shows [track]: a caption file is drawn by the app; a track inside the file by the player. */
+    private fun showOfflineSubtitle(track: SubtitleTrack?) {
+        val p = plan ?: return
+        _state.update { it.copy(subtitle = track) }
+        val group = track?.let { embedded[it.id] }
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, group == null)
+            .apply { if (group != null) setOverrideForType(androidx.media3.common.TrackSelectionOverride(group, 0)) }
+            .build()
+        loadText(p, track?.takeIf { group == null })
     }
 
     /**
@@ -403,6 +479,12 @@ class PlayerViewModel(
      * or version. A picture subtitle being burned in ([burn]) is asked for again each time.
      */
     fun load(fromMs: Long, audioStream: Int? = null, fileId: Long? = null) {
+        if (offline != null) {
+            player.seekTo(fromMs)
+            player.prepare()
+            _state.update { it.copy(error = null) }
+            return
+        }
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
             _state.update { it.copy(loading = true, error = null) }
@@ -574,6 +656,15 @@ class PlayerViewModel(
         textSubtitles = null
         _cues.value = emptyList()
         if (track == null) return
+        if (offline != null) {
+            val file = OfflineTracks.captionFile(offline, track) { container.downloads.fileOf(offline, it) } ?: return
+            textJob = viewModelScope.launch {
+                runCatching { withContext(Dispatchers.IO) { TextSubtitles.parse(file.readBytes(), srt = track.codec == "srt") } }
+                    .onSuccess { textSubtitles = it; log.info("subtitles loaded from the download: ${it.size} cues") }
+                    .onFailure { log.warn("a download's subtitles didn't load: ${it.javaClass.simpleName}") }
+            }
+            return
+        }
         val url = subtitleUrl(p, track, "vtt")
         textJob = viewModelScope.launch {
             val started = System.currentTimeMillis()
@@ -628,7 +719,7 @@ class PlayerViewModel(
     /** The file as it is (or repackaged) didn't play here: ask Arc to do more, once, as the web player does. */
     private fun onStreamError(error: PlaybackException) {
         val p = plan
-        if (p != null && !retried && p.method != "transcode") {
+        if (p != null && !retried && p.method != "transcode" && offline == null) {
             retried = true
             log.info("${p.method} playback failed on this device (${error.errorCodeName}); asking Arc to convert more")
             currentCaps = fallbackCaps(currentCaps, p.method)
@@ -681,12 +772,23 @@ class PlayerViewModel(
     fun chooseAudio(index: Int) {
         val p = plan ?: return
         if (index == p.audioStream) return
+        if (offline != null) {
+            val group = OfflineTracks.audioGroup(player.currentTracks, index) ?: return
+            player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+                .setOverrideForType(androidx.media3.common.TrackSelectionOverride(group, 0)).build()
+            plan = p.copy(audioStream = index).also { np -> _state.update { it.copy(plan = np) } }
+            return
+        }
         audioLanguageToRemember(p.audioTracks.find { it.index == index }, prefs.audioLanguage)?.let { remember("audio_language", it) }
         load(position(), audioStream = index)
     }
 
     fun chooseSubtitle(track: SubtitleTrack?) {
         val p = plan ?: return
+        if (offline != null) {
+            showOfflineSubtitle(track)
+            return
+        }
         rememberedSubtitleLanguage(track, prefs.subtitleMode)?.takeIf { it != prefs.subtitleLanguage }?.let { remember("subtitle_language", it) }
         val before = _state.value.subtitle
         _state.update { it.copy(subtitle = track) }
@@ -805,6 +907,12 @@ class PlayerViewModel(
     private fun report(state: String, position: Long = position()) {
         val p = plan ?: return
         val duration = p.durationMs.takeIf { it > 0 } ?: return
+        if (offline != null) {
+            // Kept on this device: Arc has no way yet to take progress made offline.
+            val at = position.coerceIn(0, duration)
+            container.downloads.savePosition(offline.key, at, played = at >= duration * 9 / 10)
+            return
+        }
         val report = ProgressReport(position.coerceIn(0, duration), duration, state)
         container.appScope.launch {
             try {
