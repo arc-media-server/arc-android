@@ -37,8 +37,7 @@ as the TV and the web:
 - **Leaving the app while in a room leaves the room.** This applies on the phone only, and not
   when the app goes into the small picture-in-picture window. The room is driven by everyone's
   players, so a phone left in a pocket shouldn't pause the others or hold them up waiting. The
-  room stays on Home, so Return gets back in. Locking the screen counts as leaving. Plex's Watch
-  Together also drops a phone that leaves the app. The alternative was keeping the room on and
+  room stays on Home, so Return gets back in. Locking the screen counts as leaving. The alternative was keeping the room on and
   playing in the background, which would be background audio, and that was left out (owner,
   28 November).
 - **Join with a Code is a people button in Home's top bar,** shown only when Watch Together is
@@ -57,7 +56,7 @@ as the TV and the web:
   - the host's and guest's lobbies (sideways);
   - the waiting note;
   - the player's Watch Together menu.
-- TV screenshots are unchanged apart from the sidebar clock.
+- The TV's Watch Together screenshots (invite, lobby, waiting) look as before the refactor.
 - Not tried: a real room between a phone and another device, a phone or emulator, or
   picture-in-picture in a room.
 
