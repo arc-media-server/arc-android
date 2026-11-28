@@ -14,7 +14,9 @@ import kotlinx.serialization.Serializable
 import org.arcmediaserver.android.AppContainer
 import org.arcmediaserver.android.ArcApplication
 import org.arcmediaserver.android.data.Item
+import org.arcmediaserver.android.ui.CollectionDest
 import org.arcmediaserver.android.ui.DetailsDest
+import org.arcmediaserver.android.ui.PlaylistDest
 import org.arcmediaserver.android.ui.LaunchDest
 import org.arcmediaserver.android.ui.PersonDest
 import org.arcmediaserver.android.ui.PlayerDest
@@ -52,7 +54,7 @@ private fun NavHostController.go(destination: Destination) = startAt(
 fun MobileNavHost() {
     val nav = rememberNavController()
     val container = (LocalContext.current.applicationContext as ArcApplication).container
-    MobileScreens(container) {
+    MobileScreens(container) { MobileCardMenuHost(container) {
         NavHost(nav, startDestination = LaunchDest) {
             composable<LaunchDest> { MobileLaunchRoute(onDestination = nav::go, onChangeServer = { nav.startAt(ServerDest) }) }
             composable<ServerDest> { MobileServerRoute(onConnected = { nav.startAt(SignInDest) }) }
@@ -66,6 +68,24 @@ fun MobileNavHost() {
                     onPlay = { item, start, entry -> nav.navigate(PlayerDest(item.id, start, entryId = entry)) },
                     onPerson = { id -> nav.navigate(PersonDest(id)) },
                     onAccount = { nav.navigate(MobileSettingsDest) },
+                    onOpenCollection = { id -> nav.navigate(CollectionDest(id)) },
+                    onOpenPlaylist = { id -> nav.navigate(PlaylistDest(id)) },
+                )
+            }
+            composable<CollectionDest> { entry ->
+                MobileCollectionRoute(
+                    entry.toRoute<CollectionDest>().id,
+                    onBack = { nav.popBackStack() },
+                    onOpen = { item -> nav.navigate(detailsFor(item)) },
+                    onPlayQueued = { item, e -> nav.navigate(PlayerDest(item.id, item.resumeMs, entryId = e)) },
+                )
+            }
+            composable<PlaylistDest> { entry ->
+                MobilePlaylistRoute(
+                    entry.toRoute<PlaylistDest>().id,
+                    onBack = { nav.popBackStack() },
+                    onOpen = { item -> nav.navigate(detailsFor(item)) },
+                    onPlayQueued = { item, e -> nav.navigate(PlayerDest(item.id, item.resumeMs, entryId = e)) },
                 )
             }
             composable<MobileSettingsDest> {
@@ -107,7 +127,7 @@ fun MobileNavHost() {
                 )
             }
         }
-    }
+    } }
 }
 
 /** Artwork addresses on the current server and Hide Spoilers, for every phone screen. */

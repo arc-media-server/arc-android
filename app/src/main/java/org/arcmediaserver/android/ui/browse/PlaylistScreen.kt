@@ -48,7 +48,7 @@ import org.arcmediaserver.android.ui.theme.ArcColors
 
 /** A playlist's count and length: "6 titles · 12 hr 49 min". */
 @Composable
-private fun playlistLine(p: PlaylistInfo, n: Int): String {
+internal fun playlistLine(p: PlaylistInfo, n: Int): String {
     val minutes = (p.durationMs / 60000).toInt()
     return listOfNotNull(pluralStringResource(R.plurals.library_count, n, n), if (minutes > 0) runtimeText(minutes) else null).joinToString(" · ")
 }
