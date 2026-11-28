@@ -1,6 +1,8 @@
 package org.arcmediaserver.android.ui.mobile
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,6 +30,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.arcmediaserver.android.data.MediaCard
+import org.arcmediaserver.android.data.cardFor
+import org.arcmediaserver.android.data.queueEntryId
+import org.arcmediaserver.android.ui.components.LocalCardMenu
+import org.arcmediaserver.android.ui.components.LocalInContinueRow
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import org.arcmediaserver.android.ui.components.Artwork
 import org.arcmediaserver.android.ui.components.EpisodeArtwork
 import org.arcmediaserver.android.ui.components.ProgressLine
@@ -53,13 +61,35 @@ private val Shape = RoundedCornerShape(8.dp)
  * A title's card for touch: the same artwork, watched badge and progress line as the TV's card,
  * with its name and the line under it (an episode's "S1 · E4", a film's year).
  */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun MobileCard(card: MediaCard, landscape: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, width: Dp? = null) {
+    // Changes made in the app (the card menu, a title's page) show straight away, as on the TV.
+    val menu = LocalCardMenu.current
+    val inContinue = LocalInContinueRow.current
+    val changed = menu?.current(card.item)
+    @Suppress("NAME_SHADOWING")
+    val card = if (changed == null || changed === card.item) card else card.copy(item = changed, progress = cardFor(changed).progress)
+    val haptics = LocalHapticFeedback.current
+    // A long press opens the title's menu (films, shows and episodes), as the TV's held OK.
+    val onLongClick = menu?.takeIf { card.item.kind == "movie" || card.item.kind == "series" || card.item.kind == "episode" }?.let { m ->
+        {
+            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            m.open(card.item, {}, null, inContinue, card.queueEntryId())
+        }
+    }
     val cardWidth = width ?: if (landscape) thumbWidth() else posterWidth()
-    Column(modifier.width(cardWidth).clip(Shape).clickable(onClick = onClick)) {
+    Column(modifier.width(cardWidth).clip(Shape).combinedClickable(onClick = onClick, onLongClick = onLongClick)) {
         Box(Modifier.fillMaxWidth().aspectRatio(if (landscape) 16f / 9f else 2f / 3f).clip(Shape)) {
             val title = cardTitle(card)
-            if (landscape && card.item.isEpisode) {
+            if (!landscape && card.mosaic.size >= 4) {
+                // A playlist's picture: four of its posters.
+                Column(Modifier.fillMaxSize()) {
+                    card.mosaic.take(4).chunked(2).forEach { pair ->
+                        Row(Modifier.weight(1f)) { pair.forEach { Artwork(it, label = title, modifier = Modifier.weight(1f).fillMaxSize()) } }
+                    }
+                }
+            } else if (landscape && card.item.isEpisode) {
                 // An episode's still keeps spoilers back while the profile hides them.
                 EpisodeArtwork(card.item, card.thumb, label = title, modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f))
             } else {

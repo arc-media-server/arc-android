@@ -1,0 +1,261 @@
+package org.arcmediaserver.android.ui.mobile
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import org.arcmediaserver.android.AppContainer
+import org.arcmediaserver.android.R
+import org.arcmediaserver.android.data.Item
+import org.arcmediaserver.android.data.PlaylistInfo
+import org.arcmediaserver.android.ui.CardActions
+import org.arcmediaserver.android.ui.components.ArcIcons
+import org.arcmediaserver.android.ui.components.CardMenu
+import org.arcmediaserver.android.ui.components.LoadState
+import org.arcmediaserver.android.ui.components.LocalCardMenu
+import org.arcmediaserver.android.ui.details.FileInfo
+import org.arcmediaserver.android.ui.details.MenuEntry
+import org.arcmediaserver.android.ui.details.titleMenuEntries
+import org.arcmediaserver.android.ui.theme.ArcColors
+
+/** What the phone's card sheet shows: the title's menu, then Add to Playlist… or Media Info. */
+private enum class SheetPage { Menu, Playlists, Info }
+
+/**
+ * Gives every card on the phone its menu (a long press, as Plex's and Google's apps) and the title
+ * page its ⋯: the TV's card menu (the same choices, in the same order, saved the same way through
+ * [CardActions]) drawn as Material's bottom sheet, with a short note at the bottom of the screen.
+ */
+@Composable
+fun MobileCardMenuHost(container: AppContainer, content: @Composable () -> Unit) {
+    var notice by remember { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
+    val actions = remember { CardActions(container, context) { notice = it } }
+    var open by remember { mutableStateOf<Item?>(null) }
+    var inContinue by remember { mutableStateOf(false) }
+    var queueEntry by remember { mutableStateOf<String?>(null) }
+    var page by remember { mutableStateOf(SheetPage.Menu) }
+    var queueable by remember { mutableStateOf(false) }
+    LaunchedEffect(open) { queueable = container.queues.supported() }
+    LaunchedEffect(notice) {
+        if (notice != null) {
+            kotlinx.coroutines.delay(3_000)
+            notice = null
+        }
+    }
+    val menu = remember(queueable) {
+        object : CardMenu {
+            override val queue: ((Item, Boolean) -> Unit)? = if (queueable) actions::queue else null
+            override fun current(item: Item) = container.withChanges(item)
+            override fun offContinue(id: String) = container.offContinue[id] == true
+            override fun addToPlaylist(item: Item, onClose: () -> Unit) {
+                page = SheetPage.Playlists
+                open = item
+            }
+            override fun open(item: Item, onClose: () -> Unit, anchor: androidx.compose.ui.geometry.Rect?, continueRow: Boolean, entry: String?) {
+                page = SheetPage.Menu
+                inContinue = continueRow
+                queueEntry = entry
+                open = item
+            }
+        }
+    }
+    Box(Modifier.fillMaxSize()) {
+        CompositionLocalProvider(LocalCardMenu provides menu) { content() }
+        notice?.let {
+            Snackbar(
+                modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = 88.dp),
+                containerColor = ArcColors.Surface3,
+                contentColor = ArcColors.Foreground,
+            ) { Text(it) }
+        }
+    }
+    val opened = open ?: return
+    val item = container.withChanges(opened)
+    val close = { open = null }
+    CardSheet(item, onClose = close) {
+        when (page) {
+            SheetPage.Menu -> {
+                val entries = titleMenuEntries(
+                    item,
+                    onWatched = { actions.toggleWatched(item) },
+                    onWatchlist = { actions.toggleWatchlist(item) },
+                    onMediaInfo = { page = SheetPage.Info },
+                    onQueue = menu.queue?.let { q -> { next: Boolean -> q(item, next) } },
+                    onRemoveContinue = if (inContinue) { -> actions.removeFromContinue(item) } else null,
+                    queueMoves = actions.queueMoves(queueEntry),
+                    onAddToPlaylist = { page = SheetPage.Playlists },
+                )
+                MenuEntries(entries, close)
+            }
+            SheetPage.Playlists -> PlaylistChoices(item, actions, onDone = close)
+            SheetPage.Info -> MediaInfoList(item)
+        }
+    }
+}
+
+/** Material's bottom sheet, headed by the title's name and the line Arc's cards show under it. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun CardSheet(item: Item, onClose: () -> Unit, content: @Composable () -> Unit) {
+    ModalBottomSheet(
+        onDismissRequest = onClose,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = ArcColors.Surface2,
+    ) {
+        SheetBody(item, content)
+    }
+}
+
+/** A sheet's contents: drawn on its own in the screenshots, which can't capture a sheet's window. */
+@Composable
+internal fun SheetBody(item: Item, content: @Composable () -> Unit) {
+    Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 8.dp)) {
+        Text(
+            item.title,
+            style = MaterialTheme.typography.titleMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+        )
+        org.arcmediaserver.android.ui.components.cardSubtitle(org.arcmediaserver.android.data.cardFor(item))?.takeIf { it.isNotEmpty() }?.let {
+            Text(it, style = MaterialTheme.typography.bodyMedium, color = ArcColors.Muted, modifier = Modifier.padding(horizontal = 16.dp))
+        }
+        HorizontalDivider(Modifier.padding(top = 12.dp, bottom = 4.dp), color = ArcColors.Surface3)
+        content()
+    }
+}
+
+private val sheetItemColors @Composable get() = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent)
+
+/** The title's menu, one row per choice. */
+@Composable
+internal fun MenuEntries(entries: List<MenuEntry>, onClose: () -> Unit) {
+    Column {
+        entries.forEach { e ->
+            ListItem(
+                headlineContent = { Text(stringResource(e.label)) },
+                leadingContent = { Icon(e.icon, contentDescription = null) },
+                trailingContent = e.detail?.let { d -> { Text(d, color = ArcColors.Muted) } },
+                colors = sheetItemColors,
+                modifier = Modifier.clickable { e.action(); if (e.closes) onClose() },
+            )
+        }
+    }
+}
+
+/**
+ * Add to Playlist…, as the TV's and the web's picker: the profile's ordinary playlists (smart ones
+ * fill themselves); playlists are made on the web, so with none there's a note saying so.
+ */
+@Composable
+private fun PlaylistChoices(item: Item, actions: CardActions, onDone: () -> Unit) {
+    var loads by remember { mutableIntStateOf(0) }
+    var state by remember { mutableStateOf<LoadState<List<PlaylistInfo>>>(LoadState.Loading) }
+    LaunchedEffect(loads) {
+        state = LoadState.Loading
+        state = actions.playlists()
+    }
+    PlaylistList(item, state, onPick = { actions.addToPlaylist(item, it); onDone() }, onRetry = { loads++ })
+}
+
+@Composable
+internal fun PlaylistList(item: Item, state: LoadState<List<PlaylistInfo>>, onPick: (PlaylistInfo) -> Unit, onRetry: () -> Unit) {
+    val ready = (state as? LoadState.Ready)?.value?.filter { it.editable }
+    Text(
+        when {
+            state is LoadState.Loading -> stringResource(R.string.playlist_loading)
+            state is LoadState.Failed -> stringResource(R.string.playlist_load_failed)
+            ready.isNullOrEmpty() -> stringResource(R.string.playlist_none_editable)
+            item.isSeries -> stringResource(R.string.playlist_add_show_to, item.title)
+            else -> stringResource(R.string.playlist_add_to, item.title)
+        },
+        style = MaterialTheme.typography.bodyMedium,
+        color = ArcColors.Muted,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+    )
+    when {
+        state is LoadState.Loading -> Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        state is LoadState.Failed -> TextButton(onClick = onRetry, modifier = Modifier.padding(horizontal = 12.dp)) { Text(stringResource(R.string.action_retry)) }
+        !ready.isNullOrEmpty() -> LazyColumn {
+            items(ready, key = { it.id }) { p ->
+                ListItem(
+                    headlineContent = { Text(p.title) },
+                    supportingContent = { Text(androidx.compose.ui.res.pluralStringResource(R.plurals.library_count, p.count, p.count), color = ArcColors.Muted) },
+                    leadingContent = { Icon(ArcIcons.ListOrdered, contentDescription = null) },
+                    colors = sheetItemColors,
+                    modifier = Modifier.clickable { onPick(p) },
+                )
+            }
+        }
+    }
+}
+
+/** Media Info: the TV's file-by-file details (video, audio, subtitles, the file), scrolling. */
+@Composable
+internal fun MediaInfoList(item: Item) {
+    val several = item.files.size > 1
+    LazyColumn(
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp),
+    ) {
+        items(item.files, key = { it.id }) { FileInfo(it, several) }
+    }
+}
+
+/**
+ * A title page's ⋯, as the TV's: the card menu's choices with the page's own Watched and Watchlist
+ * (so the page changes at once), and Media Info in the same sheet. Add to Playlist… hands over to
+ * the card menu host's list.
+ */
+@Composable
+internal fun TitleSheet(item: Item, onWatched: () -> Unit, onWatchlist: () -> Unit, onClose: () -> Unit) {
+    val menu = LocalCardMenu.current
+    var info by remember { mutableStateOf(false) }
+    CardSheet(item, onClose) {
+        if (info) {
+            MediaInfoList(item)
+        } else {
+            val entries = titleMenuEntries(
+                item, onWatched, onWatchlist,
+                onMediaInfo = { info = true },
+                onQueue = menu?.queue?.let { q -> { next: Boolean -> q(item, next) } },
+                onAddToPlaylist = menu?.let { m -> { onClose(); m.addToPlaylist(item) {} } },
+            )
+            MenuEntries(entries, onClose)
+        }
+    }
+}

@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
@@ -51,7 +50,7 @@ fun sortLabel(sort: String): String = stringResource(
 
 /** A sort's two directions, its usual one first (web sortDirections). */
 @Composable
-private fun directions(sort: String): Pair<String, String> {
+internal fun directions(sort: String): Pair<String, String> {
     fun s(a: Int, b: Int) = a to b
     val (a, b) = when (sort) {
         "title" -> s(R.string.direction_a_to_z, R.string.direction_z_to_a)
@@ -90,7 +89,11 @@ fun SortPanel(query: LibraryQuery, onChoose: (LibraryQuery) -> Unit, onClose: ()
     LaunchedEffect(Unit) { first.requestWhenReady() }
 }
 
-private enum class FilterPage { Main, Genre, Decade, Quality, WatchState, Hdr, Video, Audio, Channels }
+/** A library filter that has its own list of values (Unwatched only is a plain switch). */
+enum class FilterKind { WatchState, Genre, Decade, Quality, Hdr, Video, Audio, Channels }
+
+/** A filter the library offers: what it can be set to ([values], as Arc names them) and what it's set to. */
+data class FilterRow(val kind: FilterKind, val values: List<String>, val chosen: String?)
 
 /**
  * Whether to offer a video or audio filter, as the web's Filters panel: when the library has more
@@ -102,62 +105,106 @@ fun offered(values: List<Facet>, chosen: Any?): Boolean = values.size > 1 || cho
 fun channelChoices(values: List<Facet>): List<Int> = values.mapNotNull { it.value.toIntOrNull() }.distinct().sortedDescending()
 
 /**
+ * The filters a library offers, in the web's order, for the TV's panel and the phone's sheet: a
+ * watch status always; a genre, decade or quality when the library has any; the video and audio
+ * filters when [offered]. A value already chosen stays in its list, even when the library no longer
+ * has it.
+ */
+fun filterRows(query: LibraryQuery, facets: Facets): List<FilterRow> = buildList {
+    fun kept(values: List<String>, chosen: String?) = (values + listOfNotNull(chosen)).distinct()
+    add(FilterRow(FilterKind.WatchState, listOf("played", "unstarted"), query.watchState))
+    if (facets.genres.isNotEmpty()) add(FilterRow(FilterKind.Genre, facets.genres.map { it.value }, query.genre))
+    if (facets.decades.isNotEmpty()) {
+        add(FilterRow(FilterKind.Decade, facets.decades.mapNotNull { it.value.toIntOrNull() }.sortedDescending().map { it.toString() }, query.decade?.toString()))
+    }
+    if (facets.resolutions.isNotEmpty()) add(FilterRow(FilterKind.Quality, facets.resolutions.map { it.value }, query.resolution))
+    if (offered(facets.dynamicRanges, query.dynamicRange)) add(FilterRow(FilterKind.Hdr, kept(facets.dynamicRanges.map { it.value }, query.dynamicRange), query.dynamicRange))
+    if (offered(facets.videoCodecs, query.videoCodec)) add(FilterRow(FilterKind.Video, kept(facets.videoCodecs.map { it.value }, query.videoCodec), query.videoCodec))
+    if (offered(facets.audioCodecs, query.audioCodec)) add(FilterRow(FilterKind.Audio, kept(facets.audioCodecs.map { it.value }, query.audioCodec), query.audioCodec))
+    if (offered(facets.audioChannels, query.audioChannels)) {
+        val chosen = query.audioChannels?.toString()
+        add(FilterRow(FilterKind.Channels, kept(channelChoices(facets.audioChannels).map { it.toString() }, chosen), chosen))
+    }
+}
+
+/** [this] with the filter [kind] set to [value] (null: Any). */
+fun LibraryQuery.with(kind: FilterKind, value: String?): LibraryQuery = when (kind) {
+    FilterKind.WatchState -> withWatchState(value)
+    FilterKind.Genre -> copy(genre = value)
+    FilterKind.Decade -> copy(decade = value?.toIntOrNull())
+    FilterKind.Quality -> copy(resolution = value)
+    FilterKind.Hdr -> copy(dynamicRange = value)
+    FilterKind.Video -> copy(videoCodec = value)
+    FilterKind.Audio -> copy(audioCodec = value)
+    FilterKind.Channels -> copy(audioChannels = value?.toIntOrNull())
+}
+
+/** A filter's name: Watch Status, Genre, Decade… */
+@Composable
+fun filterName(kind: FilterKind): String = stringResource(
+    when (kind) {
+        FilterKind.WatchState -> R.string.filter_watch_state
+        FilterKind.Genre -> R.string.filter_genre
+        FilterKind.Decade -> R.string.filter_decade
+        FilterKind.Quality -> R.string.filter_quality
+        FilterKind.Hdr -> R.string.filter_hdr
+        FilterKind.Video -> R.string.filter_video_format
+        FilterKind.Audio -> R.string.filter_audio_format
+        FilterKind.Channels -> R.string.filter_channels
+    },
+)
+
+/** How a filter's value reads: "Watched", "1990s", "4K", "Dolby Vision", "TrueHD", "5.1"… */
+@Composable
+fun filterValueName(kind: FilterKind, value: String): String = when (kind) {
+    FilterKind.WatchState -> watchStateName(value)
+    FilterKind.Genre -> value
+    FilterKind.Decade -> value.toIntOrNull()?.let { stringResource(R.string.filter_decade_value, it) } ?: value
+    FilterKind.Quality -> qualityName(value)
+    FilterKind.Hdr -> dynamicRangeName(value)
+    FilterKind.Video, FilterKind.Audio -> codecName(value).orEmpty()
+    FilterKind.Channels -> value.toIntOrNull()?.let { channelsName(it) }.orEmpty()
+}
+
+/**
  * The web's library filters that suit a remote: unwatched only, a genre, decade or quality, a
  * watch status, and the video and audio filters the library has (HDR, video format, audio format,
  * channels). Each choice applies at once; Clear Filters turns them all off.
  */
 @Composable
 fun FilterPanel(query: LibraryQuery, facets: Facets, onChoose: (LibraryQuery) -> Unit, onClose: () -> Unit, anchor: androidx.compose.ui.geometry.Rect? = null) {
-    var page by remember { mutableStateOf(FilterPage.Main) }
+    // The filter whose list is open; null the main list.
+    var page by remember { mutableStateOf<FilterKind?>(null) }
     val first = remember(page) { FocusRequester() }
-    val back = { if (page == FilterPage.Main) onClose() else page = FilterPage.Main }
+    val back = { if (page == null) onClose() else page = null }
     val any = stringResource(R.string.filter_any)
-    // A page of choices: Any first, then each value; choosing goes back to the main list.
-    fun <T> LazyListScope.choices(heading: Int, values: List<T>, chosen: T?, name: @Composable (T) -> String, choose: (T?) -> LibraryQuery) {
-        item { Heading(stringResource(heading)) }
-        item { MenuItem(if (chosen == null) ArcIcons.Check else null, any, Modifier.focusRequester(first)) { onChoose(choose(null)); page = FilterPage.Main } }
-        items(values.size) { i ->
-            val v = values[i]
-            MenuItem(if (chosen == v) ArcIcons.Check else null, name(v)) { onChoose(choose(v)); page = FilterPage.Main }
-        }
-    }
+    val rows = filterRows(query, facets)
     Popover(anchor, onClose = back, place = PopoverPlace.Below, width = 320.dp) {
         LazyColumn(Modifier.heightIn(max = 420.dp)) {
-            when (page) {
-                FilterPage.Main -> {
-                    item { Heading(stringResource(R.string.library_filters)) }
-                    item {
-                        MenuItem(if (query.unwatched) ArcIcons.Check else null, stringResource(R.string.filter_unwatched), Modifier.focusRequester(first)) {
-                            onChoose(query.withUnwatched(!query.unwatched))
-                        }
-                    }
-                    item { Choice(stringResource(R.string.filter_watch_state), query.watchState?.let { watchStateName(it) } ?: any) { page = FilterPage.WatchState } }
-                    if (facets.genres.isNotEmpty()) item { Choice(stringResource(R.string.filter_genre), query.genre ?: any) { page = FilterPage.Genre } }
-                    if (facets.decades.isNotEmpty()) item { Choice(stringResource(R.string.filter_decade), query.decade?.let { stringResource(R.string.filter_decade_value, it) } ?: any) { page = FilterPage.Decade } }
-                    if (facets.resolutions.isNotEmpty()) item { Choice(stringResource(R.string.filter_quality), query.resolution?.let { qualityName(it) } ?: any) { page = FilterPage.Quality } }
-                    if (offered(facets.dynamicRanges, query.dynamicRange)) item { Choice(stringResource(R.string.filter_hdr), query.dynamicRange?.let { dynamicRangeName(it) } ?: any) { page = FilterPage.Hdr } }
-                    if (offered(facets.videoCodecs, query.videoCodec)) item { Choice(stringResource(R.string.filter_video_format), query.videoCodec?.let { codecName(it).orEmpty() } ?: any) { page = FilterPage.Video } }
-                    if (offered(facets.audioCodecs, query.audioCodec)) item { Choice(stringResource(R.string.filter_audio_format), query.audioCodec?.let { codecName(it).orEmpty() } ?: any) { page = FilterPage.Audio } }
-                    if (offered(facets.audioChannels, query.audioChannels)) item { Choice(stringResource(R.string.filter_channels), query.audioChannels?.let { channelsName(it) } ?: any) { page = FilterPage.Channels } }
-                    if (query.filterCount > 0) {
-                        item {
-                            Spacer(Modifier.height(10.dp))
-                            MenuItem(ArcIcons.Close, stringResource(R.string.filter_clear)) { onChoose(query.cleared()) }
-                        }
+            val open = rows.find { it.kind == page }
+            if (open == null) {
+                item { Heading(stringResource(R.string.library_filters)) }
+                item {
+                    MenuItem(if (query.unwatched) ArcIcons.Check else null, stringResource(R.string.filter_unwatched), Modifier.focusRequester(first)) {
+                        onChoose(query.withUnwatched(!query.unwatched))
                     }
                 }
-                FilterPage.Genre -> choices(R.string.filter_genre, facets.genres.map { it.value }, query.genre, { it }) { query.copy(genre = it) }
-                FilterPage.Decade -> choices(
-                    R.string.filter_decade, facets.decades.mapNotNull { it.value.toIntOrNull() }.sortedDescending(), query.decade,
-                    { stringResource(R.string.filter_decade_value, it) },
-                ) { query.copy(decade = it) }
-                FilterPage.Quality -> choices(R.string.filter_quality, facets.resolutions.map { it.value }, query.resolution, { qualityName(it) }) { query.copy(resolution = it) }
-                FilterPage.WatchState -> choices(R.string.filter_watch_state, listOf("played", "unstarted"), query.watchState, { watchStateName(it) }) { query.withWatchState(it) }
-                // A value already chosen stays in its list, even when the library no longer has it.
-                FilterPage.Hdr -> choices(R.string.filter_hdr, (facets.dynamicRanges.map { it.value } + listOfNotNull(query.dynamicRange)).distinct(), query.dynamicRange, { dynamicRangeName(it) }) { query.copy(dynamicRange = it) }
-                FilterPage.Video -> choices(R.string.filter_video_format, (facets.videoCodecs.map { it.value } + listOfNotNull(query.videoCodec)).distinct(), query.videoCodec, { codecName(it).orEmpty() }) { query.copy(videoCodec = it) }
-                FilterPage.Audio -> choices(R.string.filter_audio_format, (facets.audioCodecs.map { it.value } + listOfNotNull(query.audioCodec)).distinct(), query.audioCodec, { codecName(it).orEmpty() }) { query.copy(audioCodec = it) }
-                FilterPage.Channels -> choices(R.string.filter_channels, (channelChoices(facets.audioChannels) + listOfNotNull(query.audioChannels)).distinct(), query.audioChannels, { channelsName(it).orEmpty() }) { query.copy(audioChannels = it) }
+                items(rows, key = { it.kind.name }) { row ->
+                    Choice(filterName(row.kind), row.chosen?.let { filterValueName(row.kind, it) } ?: any) { page = row.kind }
+                }
+                if (query.filterCount > 0) {
+                    item {
+                        Spacer(Modifier.height(10.dp))
+                        MenuItem(ArcIcons.Close, stringResource(R.string.filter_clear)) { onChoose(query.cleared()) }
+                    }
+                }
+            } else {
+                // A page of choices: Any first, then each value; choosing goes back to the main list.
+                item { Heading(filterName(open.kind)) }
+                item { MenuItem(if (open.chosen == null) ArcIcons.Check else null, any, Modifier.focusRequester(first)) { onChoose(query.with(open.kind, null)); page = null } }
+                items(open.values, key = { it }) { v ->
+                    MenuItem(if (open.chosen == v) ArcIcons.Check else null, filterValueName(open.kind, v)) { onChoose(query.with(open.kind, v)); page = null }
+                }
             }
         }
     }
@@ -166,7 +213,7 @@ fun FilterPanel(query: LibraryQuery, facets: Facets, onChoose: (LibraryQuery) ->
 
 /** Watched or Not started (the web's watch status names). */
 @Composable
-private fun watchStateName(value: String) = stringResource(if (value == "played") R.string.filter_watched else R.string.filter_not_started)
+internal fun watchStateName(value: String) = stringResource(if (value == "played") R.string.filter_watched else R.string.filter_not_started)
 
 /** Dolby Vision, HDR10+, HLG, HDR10, SDR, or "Not known yet" (the web's dynamicRangeLabel). */
 @Composable
@@ -180,7 +227,7 @@ fun dynamicRangeName(value: String): String = when (value) {
     else -> value
 }
 
-private fun qualityName(value: String) = when (value) {
+internal fun qualityName(value: String) = when (value) {
     "4k" -> "4K"
     "1080" -> "1080p"
     "720" -> "720p"
