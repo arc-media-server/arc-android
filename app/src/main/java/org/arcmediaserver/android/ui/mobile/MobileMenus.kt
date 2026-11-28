@@ -49,6 +49,8 @@ import org.arcmediaserver.android.ui.components.LocalCardMenu
 import org.arcmediaserver.android.ui.details.FileInfo
 import org.arcmediaserver.android.ui.details.MenuEntry
 import org.arcmediaserver.android.ui.details.titleMenuEntries
+import org.arcmediaserver.android.ui.details.versionLabel
+import org.arcmediaserver.android.ui.details.versionsOf
 import org.arcmediaserver.android.ui.theme.ArcColors
 
 /** What the phone's card sheet shows: the title's menu, then Add to Playlist… or Media Info. */
@@ -236,26 +238,92 @@ internal fun MediaInfoList(item: Item) {
     }
 }
 
+/** The sheet's own heading for a page within it (Your Rating, Play Version). */
+@Composable
+private fun PageHeading(text: Int) =
+    Text(stringResource(text), style = MaterialTheme.typography.bodyMedium, color = ArcColors.Muted, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+
 /**
- * A title page's ⋯, as the TV's: the card menu's choices with the page's own Watched and Watchlist
- * (so the page changes at once), and Media Info in the same sheet. Add to Playlist… hands over to
- * the card menu host's list.
+ * Rate…, as the TV's and the web's: five stars in halves, best first, the current one ticked, and
+ * Clear Rating when there is one. Choosing saves it.
  */
 @Composable
-internal fun TitleSheet(item: Item, onWatched: () -> Unit, onWatchlist: () -> Unit, onClose: () -> Unit) {
-    val menu = LocalCardMenu.current
-    var info by remember { mutableStateOf(false) }
-    CardSheet(item, onClose) {
-        if (info) {
-            MediaInfoList(item)
-        } else {
-            val entries = titleMenuEntries(
-                item, onWatched, onWatchlist,
-                onMediaInfo = { info = true },
-                onQueue = menu?.queue?.let { q -> { next: Boolean -> q(item, next) } },
-                onAddToPlaylist = menu?.let { m -> { onClose(); m.addToPlaylist(item) {} } },
+internal fun RatingList(item: Item, onRate: (Int) -> Unit) {
+    val current = item.myRating
+    PageHeading(R.string.rating_your)
+    LazyColumn {
+        items(org.arcmediaserver.android.data.Ratings.choices) { r ->
+            ListItem(
+                headlineContent = { Text(org.arcmediaserver.android.data.Ratings.stars(r)) },
+                supportingContent = { Text(stringResource(R.string.rating_out_of_five, org.arcmediaserver.android.data.Ratings.outOfFive(r)), color = ArcColors.Muted) },
+                trailingContent = if (r == current) { { Icon(ArcIcons.Check, contentDescription = null) } } else null,
+                colors = sheetItemColors,
+                modifier = Modifier.clickable { onRate(r) },
             )
-            MenuEntries(entries, onClose)
+        }
+        if (current > 0) item {
+            ListItem(
+                headlineContent = { Text(stringResource(R.string.rating_clear)) },
+                leadingContent = { Icon(ArcIcons.Close, contentDescription = null) },
+                colors = sheetItemColors,
+                modifier = Modifier.clickable { onRate(0) },
+            )
+        }
+    }
+}
+
+/** Play Version…, as the TV's: each version by its edition (else resolution), HDR, codec and size. */
+@Composable
+internal fun VersionList(item: Item, onPlay: (Long) -> Unit) {
+    PageHeading(R.string.details_choose_version)
+    LazyColumn {
+        items(versionsOf(item), key = { it.id }) { f ->
+            val (name, detail) = versionLabel(f)
+            ListItem(
+                headlineContent = { Text(name) },
+                supportingContent = detail?.let { { Text(it, color = ArcColors.Muted) } },
+                leadingContent = { Icon(ArcIcons.Play, contentDescription = null) },
+                colors = sheetItemColors,
+                modifier = Modifier.clickable { onPlay(f.id) },
+            )
+        }
+    }
+}
+
+private enum class TitlePage { Menu, Info, Rating, Version }
+
+/**
+ * A title page's ⋯, as the TV's: the card menu's choices with the page's own Watched, Watchlist
+ * and Rate (so the page changes at once); Rate, Play Version and Media Info open in the same sheet.
+ * Add to Playlist… hands over to the card menu host's list.
+ */
+@Composable
+internal fun TitleSheet(
+    item: Item,
+    onWatched: () -> Unit,
+    onWatchlist: () -> Unit,
+    onRate: (Int) -> Unit,
+    onPlayVersion: ((Long) -> Unit)?,
+    onClose: () -> Unit,
+) {
+    val menu = LocalCardMenu.current
+    var page by remember { mutableStateOf(TitlePage.Menu) }
+    CardSheet(item, onClose) {
+        when (page) {
+            TitlePage.Info -> MediaInfoList(item)
+            TitlePage.Rating -> RatingList(item) { onRate(it); onClose() }
+            TitlePage.Version -> VersionList(item) { onClose(); onPlayVersion?.invoke(it) }
+            TitlePage.Menu -> {
+                val entries = titleMenuEntries(
+                    item, onWatched, onWatchlist,
+                    onMediaInfo = { page = TitlePage.Info },
+                    onQueue = menu?.queue?.let { q -> { next: Boolean -> q(item, next) } },
+                    onPlayVersion = if (!item.isSeries && onPlayVersion != null && versionsOf(item).size > 1) { { page = TitlePage.Version } } else null,
+                    onAddToPlaylist = menu?.let { m -> { onClose(); m.addToPlaylist(item) {} } },
+                    onRate = { page = TitlePage.Rating },
+                )
+                MenuEntries(entries, onClose)
+            }
         }
     }
 }

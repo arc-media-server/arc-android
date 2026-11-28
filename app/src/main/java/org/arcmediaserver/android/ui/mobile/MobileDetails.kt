@@ -89,6 +89,7 @@ fun MobileDetailsRoute(
     onPlayQueued: (Item, String) -> Unit,
     onOpen: (Item) -> Unit,
     onPerson: (Long) -> Unit,
+    onPlayVersion: (Item, Long, Long) -> Unit = { _, _, _ -> },
 ) {
     val vm = arcViewModel { DetailsViewModel(it, itemId, episodeId) }
     val state by vm.state.collectAsStateWithLifecycle()
@@ -127,7 +128,14 @@ fun MobileDetailsRoute(
                 )
             }
             (state as? LoadState.Ready)?.value?.item?.let { item ->
-                if (more) TitleSheet(item, onWatched = vm::toggleWatched, onWatchlist = vm::toggleWatchlist, onClose = { more = false })
+                if (more) TitleSheet(
+                    item,
+                    onWatched = vm::toggleWatched,
+                    onWatchlist = vm::toggleWatchlist,
+                    onRate = vm::rate,
+                    onPlayVersion = { file -> onPlayVersion(item, item.resumeMs, file) },
+                    onClose = { more = false },
+                )
             }
             // Back over the artwork, under the status bar.
             FilledTonalIconButton(

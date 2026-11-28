@@ -320,14 +320,21 @@ fun VersionMenu(item: Item, onClose: () -> Unit, onPlay: (fileId: Long) -> Unit)
     val first = remember { FocusRequester() }
     org.arcmediaserver.android.ui.components.Popover(anchor = null, onClose = onClose, place = org.arcmediaserver.android.ui.components.PopoverPlace.Center, title = stringResource(R.string.details_choose_version), width = 360.dp) {
         versionsOf(item).forEachIndexed { i, f ->
-            val video = f.streams.firstOrNull { it.kind == "video" }
-            val res = video?.let { resolutionName(it.width, it.height) }
-            val rest = listOfNotNull(*(video?.let { hdrLabels(it).toTypedArray() } ?: emptyArray()), video?.let { codecName(it.codec) }, fileSize(f.size))
-            val (name, detail) = if (!f.edition.isNullOrBlank()) f.edition to listOfNotNull(res, *rest.toTypedArray()) else (res ?: f.container?.uppercase() ?: "?") to rest
-            org.arcmediaserver.android.ui.components.PopoverItem(name, ArcIcons.Play, detail = detail.joinToString(" · ").ifBlank { null }, focus = if (i == 0) first else null) { onPlay(f.id) }
+            val (name, detail) = versionLabel(f)
+            org.arcmediaserver.android.ui.components.PopoverItem(name, ArcIcons.Play, detail = detail, focus = if (i == 0) first else null) { onPlay(f.id) }
         }
     }
     org.arcmediaserver.android.ui.components.FocusOnOpen(first)
+}
+
+/** A version's name (its edition, else its resolution) and detail (HDR, codec, size), as Play Version… lists it. */
+@Composable
+fun versionLabel(f: MediaFile): Pair<String, String?> {
+    val video = f.streams.firstOrNull { it.kind == "video" }
+    val res = video?.let { resolutionName(it.width, it.height) }
+    val rest = listOfNotNull(*(video?.let { hdrLabels(it).toTypedArray() } ?: emptyArray()), video?.let { codecName(it.codec) }, fileSize(f.size))
+    val (name, detail) = if (!f.edition.isNullOrBlank()) f.edition to listOfNotNull(res, *rest.toTypedArray()) else (res ?: f.container?.uppercase() ?: "?") to rest
+    return name to detail.joinToString(" · ").ifBlank { null }
 }
 
 @Composable
