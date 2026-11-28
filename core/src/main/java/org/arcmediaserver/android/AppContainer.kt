@@ -90,6 +90,24 @@ class AppContainer(private val context: Context, val session: SessionStore = ses
         }
     }
 
+    /**
+     * Downloads on this phone, kept in the app's own storage (removed with the app, never backed
+     * up). Worked on while the app runs; the phone keeps a notification up meanwhile.
+     */
+    val downloads: org.arcmediaserver.android.downloads.Downloads by lazy {
+        val store = org.arcmediaserver.android.downloads.DownloadStore(context.filesDir.resolve("downloads"))
+        org.arcmediaserver.android.downloads.Downloads(store, ::api, appScope, current = { session.server?.toString() to session.profileId }, chosenQuality = { session.downloadQuality }).also { d ->
+            d.start()
+            // The connection came back: carry on at once rather than at the next try.
+            runCatching {
+                val cm = context.getSystemService(android.net.ConnectivityManager::class.java)
+                cm?.registerDefaultNetworkCallback(object : android.net.ConnectivityManager.NetworkCallback() {
+                    override fun onAvailable(network: android.net.Network) = d.kick()
+                })
+            }
+        }
+    }
+
     /** Watch Together: the rooms on Home and this TV's room membership. */
     val together by lazy { org.arcmediaserver.android.ui.together.Together(this) }
 
@@ -114,8 +132,13 @@ class AppContainer(private val context: Context, val session: SessionStore = ses
     /** The profile's Show Missing Episodes, as last read from (or saved to) its preferences. */
     val showMissingEpisodes = kotlinx.coroutines.flow.MutableStateFlow(false)
 
+    /** The profile's preferences as last read, for playing a download with no connection. */
+    @Volatile var lastPrefs: org.arcmediaserver.android.data.Prefs? = null
+        private set
+
     /** Takes up the profile's preferences that every screen follows. */
     fun applyPrefs(prefs: org.arcmediaserver.android.data.Prefs) {
+        lastPrefs = prefs
         hideSpoilers.value = prefs.hideSpoilers
         themeMusic.value = prefs.themeMusic
         showMissingEpisodes.value = prefs.showMissingEpisodes
@@ -125,12 +148,16 @@ class AppContainer(private val context: Context, val session: SessionStore = ses
     fun profileChanged() {
         live.reset()
         together.reset()
+        lastPrefs = null
         hideSpoilers.value = false
         themeMusic.value = true
         showMissingEpisodes.value = false
         itemChanges.clear()
         offContinue.clear()
         queues.reset()
+        // Another profile's downloads stop; this one's carry on.
+        downloads.forgetAccess()
+        downloads.kick(stopRunning = true)
     }
 
     /** [item] with any change made in the app since it was loaded. */

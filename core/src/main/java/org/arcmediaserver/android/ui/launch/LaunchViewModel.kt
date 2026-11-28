@@ -29,7 +29,10 @@ suspend fun whereNext(container: AppContainer, fresh: Boolean = false): Destinat
         container.deviceLogs.clear()
         return Destination.SignIn
     }
-    if (status.friend) return Destination.Home
+    if (status.friend) {
+        container.session.profileId = status.profile?.id
+        return Destination.Home
+    }
 
     val automaticId = container.session.automaticProfileId
     val selected = launchProfile(status, automaticId, fresh)
@@ -43,6 +46,7 @@ suspend fun whereNext(container: AppContainer, fresh: Boolean = false): Destinat
             false
         }
         if (chosen) {
+            container.session.profileId = selected.id
             if (fresh && selected.id == automaticId) {
                 ArcLog.Android.info("signing in automatically as the saved profile")
                 container.deviceLogs.record(DeviceLogs.Level.info, DeviceLogs.Event.automatic_sign_in)
@@ -50,6 +54,7 @@ suspend fun whereNext(container: AppContainer, fresh: Boolean = false): Destinat
             return Destination.Home
         }
     }
+    container.session.profileId = null
     if (fresh) {
         if (status.profile != null) api.leaveProfile()
         ArcLog.Android.info("starting at Who's watching")

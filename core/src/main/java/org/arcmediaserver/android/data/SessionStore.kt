@@ -32,7 +32,7 @@ class SessionStore(private val prefs: SharedPreferences, private val box: Secret
             prefs.edit().apply {
                 if (value == null) remove(KEY_SERVER) else putString(KEY_SERVER, value.toString())
                 // A token belongs to the server that gave it.
-                if (changed) remove(KEY_TOKEN).remove(KEY_NAME).remove(KEY_AUTO_PROFILE)
+                if (changed) remove(KEY_TOKEN).remove(KEY_NAME).remove(KEY_AUTO_PROFILE).remove(KEY_PROFILE)
             }.apply()
             if (changed) {
                 cached = null
@@ -56,7 +56,7 @@ class SessionStore(private val prefs: SharedPreferences, private val box: Secret
             cached = value
             loaded = true
             prefs.edit().apply {
-                if (value == null) remove(KEY_TOKEN).remove(KEY_AUTO_PROFILE) else putString(KEY_TOKEN, box.seal(value))
+                if (value == null) remove(KEY_TOKEN).remove(KEY_AUTO_PROFILE).remove(KEY_PROFILE) else putString(KEY_TOKEN, box.seal(value))
             }.apply()
         }
 
@@ -66,6 +66,22 @@ class SessionStore(private val prefs: SharedPreferences, private val box: Secret
         set(value) = prefs.edit().apply {
             if (value == null) remove(KEY_AUTO_PROFILE) else putString(KEY_AUTO_PROFILE, value)
         }.apply()
+
+    /**
+     * The profile signed in last (its id), so downloads show for it even when Arc can't be
+     * reached. Cleared on signing out and at Who's watching.
+     */
+    var profileId: String?
+        get() = prefs.getString(KEY_PROFILE, null)
+        set(value) = prefs.edit().apply { if (value == null) remove(KEY_PROFILE) else putString(KEY_PROFILE, value) }.apply()
+
+    /**
+     * Download Quality (Settings): "original", or one of Arc's presets ("1080p", "720p", "480p")
+     * used when the server can make smaller copies. Original by default, as Plex.
+     */
+    var downloadQuality: String
+        get() = prefs.getString(KEY_DOWNLOAD_QUALITY, null) ?: ORIGINAL
+        set(value) = prefs.edit().putString(KEY_DOWNLOAD_QUALITY, value).apply()
 
     /** The server's own name (as set in Arc), remembered for the screens before a profile is chosen. */
     var serverName: String?
@@ -89,13 +105,16 @@ class SessionStore(private val prefs: SharedPreferences, private val box: Secret
         get() = prefs.getBoolean(KEY_PASSTHROUGH, true)
         set(value) = prefs.edit().putBoolean(KEY_PASSTHROUGH, value).apply()
 
-    private companion object {
-        const val KEY_FRAME_RATE = "match_frame_rate"
-        const val KEY_PASSTHROUGH = "audio_passthrough"
-        const val KEY_NAME = "server_name"
-        const val KEY_SERVER = "server"
-        const val KEY_AUTO_PROFILE = "auto_profile_id"
-        const val KEY_TOKEN = "token"
+    companion object {
+        const val ORIGINAL = "original"
+        private const val KEY_PROFILE = "profile_id"
+        private const val KEY_DOWNLOAD_QUALITY = "download_quality"
+        private const val KEY_FRAME_RATE = "match_frame_rate"
+        private const val KEY_PASSTHROUGH = "audio_passthrough"
+        private const val KEY_NAME = "server_name"
+        private const val KEY_SERVER = "server"
+        private const val KEY_AUTO_PROFILE = "auto_profile_id"
+        private const val KEY_TOKEN = "token"
     }
 }
 

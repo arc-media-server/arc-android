@@ -26,5 +26,7 @@ object SubtitleTiming {
 
     /** Only subtitles the app draws itself can be moved: not ASS (libass keeps its own timing) or pictures. */
     fun adjustable(track: SubtitleTrack?): Boolean =
-        track != null && !track.image && track.codec != "ass" && track.codec != "ssa"
+        track != null && !track.image && track.codec != "ass" && track.codec != "ssa" &&
+            // A download's track inside the file is drawn by the player, at its own times.
+            !track.id.startsWith(org.arcmediaserver.android.ui.player.OfflineTracks.EMBEDDED)
 }

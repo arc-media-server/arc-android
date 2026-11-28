@@ -16,6 +16,7 @@ import org.arcmediaserver.android.ArcApplication
 import org.arcmediaserver.android.data.Item
 import org.arcmediaserver.android.ui.CollectionDest
 import org.arcmediaserver.android.ui.DetailsDest
+import org.arcmediaserver.android.ui.DownloadsDest
 import org.arcmediaserver.android.ui.PlaylistDest
 import org.arcmediaserver.android.ui.LaunchDest
 import org.arcmediaserver.android.ui.PersonDest
@@ -54,10 +55,14 @@ private fun NavHostController.go(destination: Destination) = startAt(
 fun MobileNavHost() {
     val nav = rememberNavController()
     val container = (LocalContext.current.applicationContext as ArcApplication).container
+    KeepDownloading()
     org.arcmediaserver.android.ui.together.FollowWatchTogether(nav, container)
     MobileScreens(container) { MobileCardMenuHost(container) {
         NavHost(nav, startDestination = LaunchDest) {
-            composable<LaunchDest> { MobileLaunchRoute(onDestination = nav::go, onChangeServer = { nav.startAt(ServerDest) }) }
+            composable<LaunchDest> { MobileLaunchRoute(onDestination = nav::go, onChangeServer = { nav.startAt(ServerDest) }, onDownloads = { nav.navigate(DownloadsDest) }) }
+            composable<DownloadsDest> {
+                MobileDownloadsRoute(onBack = { nav.popBackStack() }, onPlay = { d -> nav.navigate(d.playerDest()) })
+            }
             composable<ServerDest> { MobileServerRoute(onConnected = { nav.startAt(SignInDest) }) }
             composable<SignInDest> { MobileSignInRoute(onSignedIn = nav::go, onChangeServer = { nav.startAt(ServerDest) }) }
             composable<ProfilesDest> {
@@ -69,6 +74,7 @@ fun MobileNavHost() {
                     onPlay = { item, start, entry -> nav.navigate(PlayerDest(item.id, start, entryId = entry)) },
                     onPerson = { id -> nav.navigate(PersonDest(id)) },
                     onAccount = { nav.navigate(MobileSettingsDest) },
+                    onDownloads = { nav.navigate(DownloadsDest) },
                     onOpenCollection = { id -> nav.navigate(CollectionDest(id)) },
                     onOpenPlaylist = { id -> nav.navigate(PlaylistDest(id)) },
                 )
@@ -108,6 +114,8 @@ fun MobileNavHost() {
                     onOpen = { item -> nav.navigate(detailsFor(item)) },
                     onPerson = { id -> nav.navigate(PersonDest(id)) },
                     onPlayVersion = { item, start, file -> nav.navigate(PlayerDest(item.id, start, fileId = file)) },
+                    onPlayDownload = { d -> nav.navigate(d.playerDest()) },
+                    onOpenDownloads = { nav.navigate(DownloadsDest) },
                 )
             }
             composable<PersonDest> { entry ->
@@ -123,6 +131,7 @@ fun MobileNavHost() {
                     dest.fileId,
                     together = dest.together,
                     onClose = { nav.popBackStack() },
+                    download = dest.download,
                     // The next title replaces this one, so Back still returns to where play began.
                     onPlayNextEntry = { next, e ->
                         nav.navigate(PlayerDest(next.id, next.resumeMs, entryId = e, carryOn = e == null, preroll = false)) { popUpTo<PlayerDest> { inclusive = true } }
@@ -132,6 +141,10 @@ fun MobileNavHost() {
         }
     } }
 }
+
+/** Plays a download from this device, where it was stopped here. */
+private fun org.arcmediaserver.android.downloads.LocalDownload.playerDest() =
+    PlayerDest(itemId, if (played) 0 else positionMs, preroll = false, download = key)
 
 /** Artwork addresses on the current server and Hide Spoilers, for every phone screen. */
 @Composable

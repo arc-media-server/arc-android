@@ -303,6 +303,8 @@ class ArcApi(
      * unversioned /api/ paths; the same endpoints live under /api/v1/, which is what apps use.
      */
     fun absolute(path: String): String {
+        // A downloaded picture on this device.
+        if (path.startsWith("file:")) return path
         val versioned = when {
             path.startsWith("/api/v1/") -> path
             path.startsWith("/api/") -> "/api/v1/" + path.removePrefix("/api/")
@@ -365,6 +367,51 @@ class ArcApi(
                 deviceLogs?.record(DeviceLogs.Level.warn, event)
             }
             log.warn("$route: can't reach the server (${e.javaClass.simpleName})")
+            throw e
+        }
+    }
+
+    // --- Downloads (docs/DOWNLOADS-OFFLINE-API.md): Arc prepares a file, the app fetches it ---
+
+    /**
+     * Asks Arc to prepare [fileId] of [itemId]: the original, or a smaller copy at [quality].
+     * [key] makes asking again (after a lost answer) the same request, not a second download.
+     */
+    suspend fun createDownload(itemId: String, fileId: Long, quality: String?, key: String): DownloadInfo {
+        val body = kotlinx.serialization.json.buildJsonObject {
+            put("item_id", JsonPrimitive(itemId))
+            put("file_id", JsonPrimitive(fileId))
+            put("mode", JsonPrimitive(if (quality == null) "original" else "converted"))
+            if (quality != null) put("quality", JsonPrimitive(quality))
+            put("idempotency_key", JsonPrimitive(key))
+        }
+        return send("POST", "downloads", body.toString(), DownloadInfo.serializer())
+    }
+
+    suspend fun download(id: String): DownloadInfo = get("downloads/${enc(id)}", DownloadInfo.serializer(), route = "downloads/{id}")
+
+    suspend fun downloadManifest(id: String): DownloadManifest =
+        get("downloads/${enc(id)}/manifest", DownloadManifest.serializer(), route = "downloads/{id}/manifest")
+
+    /** Lets Arc forget a download (its copy on the server); files on this device stay. */
+    suspend fun releaseDownload(id: String) {
+        val (status, body) = raw("DELETE", "downloads/${enc(id)}", null, route = "downloads/{id}")
+        if (status !in 200..299 && status != 404) throw failure(status, body, "downloads/{id}")
+    }
+
+    /**
+     * Starts fetching a download's file (an asset's server-relative [url]) from byte [from]. The
+     * caller reads and closes the answer: 206 continues the file, 200 is the whole file again.
+     */
+    suspend fun openAsset(url: String, from: Long): Response {
+        val builder = Request.Builder().url(absolute(url))
+        token()?.let { builder.header("Authorization", "Bearer $it") }
+        if (from > 0) builder.header("Range", "bytes=$from-")
+        val call = client.newCall(builder.build())
+        return try {
+            call.awaitResponse()
+        } catch (e: IOException) {
+            if (!call.isCanceled()) log.warn("downloads/{id}/assets: can't reach the server (${e.javaClass.simpleName})")
             throw e
         }
     }
@@ -477,6 +524,19 @@ private suspend fun Call.awaitText(): Pair<Int, String> = suspendCancellableCoro
                 return
             }
             cont.resume(result)
+        }
+        override fun onFailure(call: Call, e: IOException) {
+            if (!cont.isCancelled) cont.resumeWithException(e)
+        }
+    })
+    cont.invokeOnCancellation { runCatching { cancel() } }
+}
+
+/** Sends the call and hands back the answer with its body unread (a download's file is large). */
+private suspend fun Call.awaitResponse(): Response = suspendCancellableCoroutine { cont ->
+    enqueue(object : Callback {
+        override fun onResponse(call: Call, response: Response) {
+            if (cont.isActive) cont.resume(response) else response.close()
         }
         override fun onFailure(call: Call, e: IOException) {
             if (!cont.isCancelled) cont.resumeWithException(e)

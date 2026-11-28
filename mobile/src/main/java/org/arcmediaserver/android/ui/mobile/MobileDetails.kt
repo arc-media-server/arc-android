@@ -44,6 +44,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -90,8 +92,11 @@ fun MobileDetailsRoute(
     onOpen: (Item) -> Unit,
     onPerson: (Long) -> Unit,
     onPlayVersion: (Item, Long, Long) -> Unit = { _, _, _ -> },
+    onPlayDownload: (org.arcmediaserver.android.downloads.LocalDownload) -> Unit = {},
+    onOpenDownloads: () -> Unit = {},
 ) {
     val vm = arcViewModel { DetailsViewModel(it, itemId, episodeId) }
+    val container = (androidx.compose.ui.platform.LocalContext.current.applicationContext as org.arcmediaserver.android.ArcApplication).container
     val state by vm.state.collectAsStateWithLifecycle()
     val canShuffle by vm.canShuffle.collectAsStateWithLifecycle()
     val problem by vm.problem.collectAsStateWithLifecycle()
@@ -104,6 +109,32 @@ fun MobileDetailsRoute(
     }
     val snackbar = remember { SnackbarHostState() }
     var more by remember { mutableStateOf(false) }
+    // Downloads: offered when this profile may download, and for what's already downloaded.
+    val allDownloads by container.downloads.all.collectAsStateWithLifecycle()
+    val access by container.downloads.access.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { container.downloads.checkAccess() }
+    val scope = rememberCoroutineScope()
+    val askNotifications = rememberAskNotifications()
+    var downloadSheet by remember { mutableStateOf<String?>(null) }
+    val unavailable = stringResource(R.string.download_unavailable)
+    val seasonDone = stringResource(R.string.download_season_done)
+    val resources = androidx.compose.ui.platform.LocalContext.current.resources
+    val downloads = DetailsDownloads(
+        of = { id -> container.downloads.of(id, allDownloads) },
+        canDownload = access?.any == true,
+        onDownload = { item ->
+            askNotifications()
+            scope.launch { if (container.downloads.downloadTitle(item) == null) snackbar.showSnackbar(unavailable) }
+        },
+        onSeason = { episodes ->
+            askNotifications()
+            scope.launch {
+                val added = container.downloads.downloadAll(episodes)
+                snackbar.showSnackbar(if (added == 0) seasonDone else resources.getQuantityString(R.plurals.download_season_queued, added, added))
+            }
+        },
+        onOpen = { downloadSheet = it.key },
+    )
     val problemText = problem?.let { problemText(it) }
     LaunchedEffect(problem) {
         if (problemText != null) {
@@ -125,7 +156,11 @@ fun MobileDetailsRoute(
                     onOpen = onOpen,
                     onPerson = onPerson,
                     onMore = { more = true },
+                    downloads = downloads,
                 )
+            }
+            downloadSheet?.let { key -> allDownloads.firstOrNull { it.key == key } }?.let { d ->
+                DownloadSheet(d, rememberDownloadActions(onPlayDownload, onOpenDownloads), onDismiss = { downloadSheet = null })
             }
             (state as? LoadState.Ready)?.value?.item?.let { item ->
                 if (more) TitleSheet(
@@ -173,6 +208,7 @@ fun MobileDetailsScreen(
     onOpen: (Item) -> Unit,
     onPerson: (Long) -> Unit,
     onMore: (() -> Unit)? = null,
+    downloads: DetailsDownloads? = null,
 ) {
     val item = details.item
     val margin = pageMargin()
@@ -234,16 +270,26 @@ fun MobileDetailsScreen(
                         ActionButton(
                             if (item.watched) ArcIcons.CircleCheck else ArcIcons.Check,
                             stringResource(if (item.watched) R.string.action_mark_unwatched else R.string.action_mark_watched),
+                            Modifier.weight(1f),
                             onWatched,
                         )
                         if (item.canWatchlist) ActionButton(
                             if (item.onWatchlist) ArcIcons.BookmarkCheck else ArcIcons.Bookmark,
                             stringResource(if (item.onWatchlist) R.string.action_remove_watchlist else R.string.action_add_watchlist),
+                            Modifier.weight(1f),
                             onWatchlist,
                         )
-                        if (onShuffle != null && item.isSeries) ActionButton(ArcIcons.Shuffle, stringResource(R.string.action_shuffle), onShuffle)
+                        if (onShuffle != null && item.isSeries) ActionButton(ArcIcons.Shuffle, stringResource(R.string.action_shuffle), Modifier.weight(1f), onShuffle)
+                        // Download (a film or an episode), as Plex's title page; a show downloads the season shown.
+                        if (downloads != null && item.playable) {
+                            val d = downloads.of(item.id)
+                            if (d != null || downloads.canDownload) ActionButton({ DownloadIndicator(d) }, downloadLabel(d), Modifier.weight(1f)) { if (d != null) downloads.onOpen(d) else downloads.onDownload(item) }
+                        }
+                        if (downloads != null && item.isSeries && downloads.canDownload && episodes.any { it.available }) {
+                            ActionButton(ArcIcons.Download, stringResource(R.string.download_season), Modifier.weight(1f)) { downloads.onSeason(episodes) }
+                        }
                         // ⋯: the rest of the title's menu (the queue, Add to Playlist…, Media Info), as the TV's.
-                        if (onMore != null) ActionButton(ArcIcons.More, stringResource(R.string.action_more), onMore)
+                        if (onMore != null) ActionButton(ArcIcons.More, stringResource(R.string.action_more), Modifier.weight(1f), onMore)
                     }
                     item.overview?.takeIf { it.isNotBlank() }?.let { Overview(it) }
                 }
@@ -262,7 +308,11 @@ fun MobileDetailsScreen(
         if (item.isSeries && episodes.isEmpty()) {
             item(key = "none") { Text(stringResource(R.string.details_no_episodes), style = MaterialTheme.typography.bodyMedium, color = ArcColors.Muted, modifier = Modifier.padding(horizontal = margin, vertical = 8.dp)) }
         }
-        items(episodes, key = { "ep-" + it.id }) { ep -> EpisodeRow(ep, onPlay = { onPlay(ep, ep.resumeMs) }) }
+        items(episodes, key = { "ep-" + it.id }) { ep ->
+            val d = downloads?.of(ep.id)
+            val onDownload = downloads?.takeIf { ep.available && (d != null || it.canDownload) }?.let { dl -> { if (d != null) dl.onOpen(d) else dl.onDownload(ep) } }
+            EpisodeRow(ep, onPlay = { onPlay(ep, ep.resumeMs) }, download = d, onDownload = onDownload)
+        }
         val cast = item.credits.filter { it.role == "actor" || it.role.isEmpty() }.distinctBy { it.personId }
         if (cast.isNotEmpty()) item(key = "cast") {
             Box(Modifier.padding(top = 24.dp)) {
@@ -278,11 +328,15 @@ fun MobileDetailsScreen(
 }
 
 @Composable
-private fun ActionButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
-    Column(Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Icon(icon, contentDescription = null, modifier = Modifier.size(24.dp))
+private fun ActionButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) =
+    ActionButton({ Icon(icon, contentDescription = null, modifier = Modifier.size(24.dp)) }, label, modifier, onClick)
+
+@Composable
+private fun ActionButton(icon: @Composable () -> Unit, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Column(modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(horizontal = 4.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        icon()
         Spacer(Modifier.height(4.dp))
-        Text(label, style = MaterialTheme.typography.labelSmall, color = ArcColors.Muted, maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.width(88.dp))
+        Text(label, style = MaterialTheme.typography.labelSmall, color = ArcColors.Muted, maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.fillMaxWidth())
     }
 }
 
@@ -299,9 +353,19 @@ private fun Overview(text: String) {
     )
 }
 
+/** What a title's page shows of downloads: each title's download, and starting one. */
+class DetailsDownloads(
+    val of: (String) -> org.arcmediaserver.android.downloads.LocalDownload?,
+    /** This profile may download from this server. */
+    val canDownload: Boolean,
+    val onDownload: (Item) -> Unit,
+    val onSeason: (List<Item>) -> Unit,
+    val onOpen: (org.arcmediaserver.android.downloads.LocalDownload) -> Unit,
+)
+
 /** An episode: its still with the watched badge and progress, "S1 · E4 · Pilot", the run time, and its description. */
 @Composable
-private fun EpisodeRow(ep: Item, onPlay: () -> Unit) {
+private fun EpisodeRow(ep: Item, onPlay: () -> Unit, download: org.arcmediaserver.android.downloads.LocalDownload? = null, onDownload: (() -> Unit)? = null) {
     val margin = pageMargin()
     val card = cardFor(ep)
     Row(
@@ -323,6 +387,9 @@ private fun EpisodeRow(ep: Item, onPlay: () -> Unit) {
             ep.overview?.takeIf { it.isNotBlank() && !hide }?.let {
                 Text(it, style = MaterialTheme.typography.bodySmall, color = ArcColors.Muted, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
             }
+        }
+        if (onDownload != null) {
+            IconButton(onClick = onDownload, modifier = Modifier.padding(start = 4.dp)) { DownloadIndicator(download, size = 22.dp) }
         }
     }
 }

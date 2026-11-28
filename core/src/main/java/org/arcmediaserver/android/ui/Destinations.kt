@@ -20,7 +20,11 @@ fun detailsFor(item: Item) =
 /** The player: [entryId] plays on through the queue from that entry; [carryOn] adds Auto-Play's episode to it. */
 /** [together]: played in this TV's Watch Together room, which decides where and whether it plays. */
 /** [preroll]: a film started from the beginning gets the pre-roll videos first (not when playing on). */
-@Serializable data class PlayerDest(val itemId: String, val startMs: Long, val entryId: String? = null, val carryOn: Boolean = false, val fileId: Long? = null, val together: Boolean = false, val preroll: Boolean = true)
+/** [download]: a download on this device (its key), played from its files. */
+@Serializable data class PlayerDest(val itemId: String, val startMs: Long, val entryId: String? = null, val carryOn: Boolean = false, val fileId: Long? = null, val together: Boolean = false, val preroll: Boolean = true, val download: String? = null)
+
+/** The phone's downloads. */
+@Serializable object DownloadsDest
 @Serializable data class PersonDest(val personId: Long)
 
 /** A collection's page. */

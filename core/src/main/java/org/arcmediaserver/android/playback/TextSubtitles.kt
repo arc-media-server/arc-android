@@ -36,9 +36,11 @@ class TextSubtitles private constructor(private val segments: List<CuesWithTimin
     }
 
     companion object {
-        fun parse(bytes: ByteArray): TextSubtitles {
+        /** WebVTT, or SubRip with [srt] (a download's caption file). */
+        fun parse(bytes: ByteArray, srt: Boolean = false): TextSubtitles {
             val out = ArrayList<CuesWithTiming>()
-            WebvttParser().parse(bytes, SubtitleParser.OutputOptions.allCues()) { if (it.cues.isNotEmpty()) out.add(it) }
+            val parser: SubtitleParser = if (srt) androidx.media3.extractor.text.subrip.SubripParser() else WebvttParser()
+            parser.parse(bytes, SubtitleParser.OutputOptions.allCues()) { if (it.cues.isNotEmpty()) out.add(it) }
             out.sortBy { it.startTimeUs }
             return TextSubtitles(out)
         }
