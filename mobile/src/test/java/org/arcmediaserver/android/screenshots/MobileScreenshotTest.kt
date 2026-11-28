@@ -371,7 +371,7 @@ class MobileScreenshotTest {
     )
 
     /** A page of the player's sheet over the paused video, as wide as Material's sheet gets sideways. */
-    private fun playerSheet(name: String, page: PlayerMenu, state: PlayerUiState = playing, back: Boolean = true) = shot(name) {
+    private fun playerSheet(name: String, page: PlayerMenu, state: PlayerUiState = playing, back: Boolean = true, room: org.arcmediaserver.android.ui.mobile.RoomActions = org.arcmediaserver.android.ui.mobile.RoomActions()) = shot(name) {
         Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.DarkGray)) {
             Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.5f)), contentAlignment = androidx.compose.ui.Alignment.BottomCenter) {
                 androidx.compose.foundation.layout.Column(
@@ -383,7 +383,7 @@ class MobileScreenshotTest {
                         page, state, state.plan!!,
                         info = listOf("Video" to "HEVC · 3840×1608 · 23.976 fps", "Dynamic range" to "HDR10", "Audio" to "E-AC-3 5.1"),
                         onBack = if (back) { {} } else null, onOpen = {}, onAudio = {}, onSubtitle = {}, onVersion = {}, onQuality = {},
-                        onChapter = {}, onSpeed = {}, onZoom = {}, onShiftSubtitles = {},
+                        onChapter = {}, onSpeed = {}, onZoom = {}, onShiftSubtitles = {}, room = room,
                     )
                 }
             }
@@ -462,4 +462,93 @@ class MobileScreenshotTest {
             onPlay = { _: Item, _: Long -> }, onWatched = {}, onWatchlist = {}, onShuffle = {}, onOpen = {}, onPerson = {},
         )
     }
+
+    // --- Watch Together ---
+
+    private fun lobbyRoom(self: String, state: String = "paused", waitUntil: Long? = null) = org.arcmediaserver.android.data.WatchRoom(
+        id = "r1", revision = 3, generation = 1, state = state, hostId = "jo", selfId = self, waitUntilMs = waitUntil,
+        itemId = "m1", item = org.arcmediaserver.android.data.RoomItem("m1", "Dune: Part Two", "movie"),
+        participants = listOf(
+            org.arcmediaserver.android.data.WatchParticipant("jo", "Jo", ready = true, state = "paused"),
+            org.arcmediaserver.android.data.WatchParticipant("sam", "Sam", ready = true, state = "paused"),
+            org.arcmediaserver.android.data.WatchParticipant("alex", "Alex", ready = false, state = "waiting"),
+        ),
+        invited = listOf(org.arcmediaserver.android.data.InvitedName("Kim")),
+    )
+
+    private val listedRoom = org.arcmediaserver.android.data.ListedRoom(
+        id = "r1", state = "paused", hostName = "Sam", hosting = false, joined = false,
+        item = org.arcmediaserver.android.data.RoomItem("m1", "Dune: Part Two", "movie"),
+        participants = listOf("Sam"), invited = listOf("Jo", "Kim"),
+    )
+
+    @Test
+    fun homeWatchTogether() = shot("phone-home-watch-together") {
+        // Rooms waiting sit under Continue Watching; the people button at the top joins with a code.
+        val rooms = Fixtures.movies.take(2).mapIndexed { i, item ->
+            org.arcmediaserver.android.data.cardFor(item, key = "room:r$i").copy(sub = if (i == 0) "You're hosting" else "Hosted by Sam", progress = null)
+        }
+        val row = org.arcmediaserver.android.ui.browse.HomeRowState(org.arcmediaserver.android.data.WatchTogetherRow, LoadState.Ready(rooms))
+        MobileShellFrame(MobileTab.Home, onTab = {}, profile = Fixtures.profiles[0], topBar = true, onAccount = {}, onJoinTogether = {}) {
+            MobileHomeContent(home.copy(rows = listOf(row) + Fixtures.homeRows, together = true), onCard = {}, onRetry = {}, onRetryRow = {})
+        }
+    }
+
+    @Test
+    fun togetherRoom() = shot("phone-together-room") {
+        Sheet { org.arcmediaserver.android.ui.mobile.RoomBody("Dune: Part Two", listedRoom, failed = false, onJoin = {}, onDismiss = {}) }
+    }
+
+    @Test
+    fun togetherJoin() = shot("phone-together-join") {
+        Sheet { org.arcmediaserver.android.ui.mobile.JoinBody("ABCD-123", org.arcmediaserver.android.ui.together.JoinProblem.CodeNotFound, ready = false, onType = {}, onJoin = {}) }
+    }
+
+    @Test
+    fun togetherInvite() = shot("phone-together-invite") {
+        // One ticked, one who can't watch this title, a friend.
+        val people = listOf(
+            org.arcmediaserver.android.data.WatchPerson("p2", "Sam", color = "teal"),
+            org.arcmediaserver.android.data.WatchPerson("p3", "Kids", color = "amber", canWatch = false),
+            org.arcmediaserver.android.data.WatchPerson("f1", "Robin", friend = true),
+        )
+        Sheet {
+            SheetBody(Fixtures.movies[0]) {
+                org.arcmediaserver.android.ui.mobile.InviteList(Fixtures.movies[0].title, people, failed = false, chosen = setOf("p2"), busy = false, problem = null, onToggle = {}, onRetry = {}, onDone = {}, onUseCode = {})
+            }
+        }
+    }
+
+    @Test
+    fun togetherRoomMade() = shot("phone-together-room-made") {
+        Sheet { org.arcmediaserver.android.ui.mobile.RoomMadeBody("Dune: Part Two", failed = false, onJoin = {}, onClose = {}) }
+    }
+
+    private fun lobby(name: String, room: org.arcmediaserver.android.data.WatchRoom, lobby: Boolean, code: org.arcmediaserver.android.ui.together.RoomCode? = null) = shot(name) {
+        Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.DarkGray)) {
+            org.arcmediaserver.android.ui.mobile.MobileTogetherOverlays(
+                room = room, lobby = lobby, ended = null, code = code, serverNow = { 0L },
+                onStart = {}, onLeave = {}, onNewCode = {}, onInvite = {}, onCancel = {},
+            )
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w891dp-h411dp-land-xxhdpi")
+    fun lobbyHost() = lobby("phone-player-lobby-host", lobbyRoom("jo"), lobby = true, code = org.arcmediaserver.android.ui.together.RoomCode("r1", "ABCD1234", 0))
+
+    @Test
+    @Config(qualifiers = "w891dp-h411dp-land-xxhdpi")
+    fun lobbyGuest() = lobby("phone-player-lobby-guest", lobbyRoom("sam"), lobby = true)
+
+    @Test
+    @Config(qualifiers = "w891dp-h411dp-land-xxhdpi")
+    fun togetherWaiting() = lobby("phone-player-waiting", lobbyRoom("sam", state = "waiting", waitUntil = 7_000), lobby = false)
+
+    @Test
+    @Config(qualifiers = "w891dp-h411dp-land-xxhdpi")
+    fun playerTogether() = playerSheet(
+        "phone-player-together", PlayerMenu.Together, playing.copy(room = lobbyRoom("jo", state = "playing")), back = false,
+        room = org.arcmediaserver.android.ui.mobile.RoomActions(onNewCode = {}, onInvite = {}, code = "ABCD1234"),
+    )
 }

@@ -1,12 +1,8 @@
 package org.arcmediaserver.android.ui
 
-import org.arcmediaserver.android.data.Item
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.navigation.NavDestination.Companion.hasRoute
@@ -17,7 +13,6 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
-import kotlinx.serialization.Serializable
 import org.arcmediaserver.android.ArcApplication
 import org.arcmediaserver.android.ui.browse.BrowseRoute
 import org.arcmediaserver.android.ui.components.LocalImageUrl
@@ -47,7 +42,7 @@ fun ArcNavHost() {
     val nav = rememberNavController()
     val container = (LocalContext.current.applicationContext as ArcApplication).container
     ResumeFromHomeScreen(nav, container)
-    FollowWatchTogether(nav, container)
+    org.arcmediaserver.android.ui.together.FollowWatchTogether(nav, container)
     ArcScreens(container) {
         NavHost(nav, startDestination = LaunchDest) {
             composable<LaunchDest> { LaunchRoute(onDestination = nav::go, onChangeServer = { nav.startAt(ServerDest) }) }
@@ -171,27 +166,5 @@ private fun ResumeFromHomeScreen(nav: NavHostController, container: org.arcmedia
         } ?: return@LaunchedEffect
         if (!item.playable) { nav.navigate(detailsFor(item)); return@LaunchedEffect }
         nav.navigate(PlayerDest(item.id, item.resumeMs)) { popUpTo<PlayerDest> { inclusive = true } }
-    }
-}
-
-/**
- * Watch Together: joining or starting a room opens the player on the room's title, where the room
- * is; a new title in the room (the host's Up Next) replaces the player that showed the last one.
- * A title this profile may not play opens nothing (the room says so to the others).
- */
-@Composable
-private fun FollowWatchTogether(nav: NavHostController, container: org.arcmediaserver.android.AppContainer) {
-    LaunchedEffect(Unit) {
-        container.together.session.collectLatest { session ->
-            if (session == null) return@collectLatest
-            session.room.map { if (it.available) it.itemId else null }.distinctUntilChanged().collect { itemId ->
-                if (itemId == null) return@collect
-                val start = session.expected()
-                nav.navigate(PlayerDest(itemId, start, together = true)) {
-                    val current = nav.currentBackStackEntry?.destination
-                    if (current?.hasRoute<PlayerDest>() == true) popUpTo(current.id) { inclusive = true }
-                }
-            }
-        }
     }
 }

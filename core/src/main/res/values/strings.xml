@@ -524,7 +524,10 @@
     <string name="together_card_playing">Watching now</string>
     <string name="together_youre_hosting">You\'re hosting</string>
     <string name="together_hosted_by">Hosted by %1$s</string>
-    <string name="together_watching_names">%1$s are here</string>
+    <plurals name="together_watching_names">
+        <item quantity="one">%1$s is here</item>
+        <item quantity="other">%1$s are here</item>
+    </plurals>
     <string name="together_invited_names">Invited: %1$s</string>
     <string name="together_return">Return</string>
     <string name="together_decline">Decline</string>
