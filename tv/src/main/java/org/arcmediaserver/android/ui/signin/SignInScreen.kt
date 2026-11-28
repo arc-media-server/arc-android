@@ -1,0 +1,147 @@
+package org.arcmediaserver.android.ui.signin
+
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
+import androidx.tv.material3.Icon
+import androidx.tv.material3.MaterialTheme
+import androidx.tv.material3.OutlinedButton
+import androidx.tv.material3.Text
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import org.arcmediaserver.android.AppContainer
+import org.arcmediaserver.android.R
+import org.arcmediaserver.android.ui.components.requestWhenReady
+import org.arcmediaserver.android.data.ArcLog
+import org.arcmediaserver.android.data.LinkPoll
+import org.arcmediaserver.android.data.display
+import org.arcmediaserver.android.ui.arcViewModel
+import org.arcmediaserver.android.ui.components.ErrorPane
+import org.arcmediaserver.android.ui.components.Spinner
+import org.arcmediaserver.android.ui.components.UiError
+import org.arcmediaserver.android.ui.components.toUiError
+import org.arcmediaserver.android.ui.launch.Destination
+import org.arcmediaserver.android.ui.launch.whereNext
+import org.arcmediaserver.android.ui.server.BackdropGlow
+import org.arcmediaserver.android.ui.theme.ArcColors
+
+@Composable
+fun SignInRoute(onSignedIn: (Destination) -> Unit, onChangeServer: () -> Unit) {
+    val vm = arcViewModel { SignInViewModel(it) }
+    val state by vm.state.collectAsStateWithLifecycle()
+    LaunchedEffect(state.done) { state.done?.let(onSignedIn) }
+    SignInScreen(state, onNewCode = { vm.start() }, onChangeServer = onChangeServer)
+}
+@Composable
+fun SignInScreen(state: SignInUiState, onNewCode: () -> Unit, onChangeServer: () -> Unit) {
+    Box(Modifier.fillMaxSize().background(ArcColors.Background)) {
+        BackdropGlow()
+        val error = state.error
+        if (error != null) {
+            ErrorPane(error, onRetry = onNewCode)
+            return@Box
+        }
+        Row(Modifier.fillMaxSize().padding(horizontal = 96.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                androidx.compose.foundation.Image(painterResource(R.drawable.arc_logo), contentDescription = stringResource(R.string.app_name), modifier = Modifier.height(48.dp).aspectRatio(136.02f / 36.2f))
+                Spacer(Modifier.height(20.dp))
+                Text(stringResource(R.string.signin_title), style = MaterialTheme.typography.displaySmall)
+                Spacer(Modifier.height(28.dp))
+                Step(1, stringResource(R.string.signin_step_open))
+                Spacer(Modifier.height(14.dp))
+                Step(2, stringResource(R.string.signin_step_link, state.server.removePrefix("http://").removePrefix("https://") + "/link"))
+                Spacer(Modifier.height(14.dp))
+                Step(3, stringResource(R.string.signin_step_code))
+                Spacer(Modifier.height(36.dp))
+                val focus = remember { FocusRequester() }
+                Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    OutlinedButton(onClick = onNewCode, modifier = Modifier.focusRequester(focus)) { Text(stringResource(R.string.signin_new_code)) }
+                    OutlinedButton(onClick = onChangeServer) { Text(stringResource(R.string.signin_change_server)) }
+                }
+                LaunchedEffect(Unit) { focus.requestWhenReady() }
+            }
+            Spacer(Modifier.width(64.dp))
+            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                val code = state.code
+                if (code == null) {
+                    Spinner()
+                } else {
+                    CodeBoxes(code)
+                    Spacer(Modifier.height(28.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Spinner(size = 16.dp)
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            stringResource(if (state.renewed) R.string.signin_expired else R.string.signin_waiting),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = ArcColors.Muted,
+                        )
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                Text(stringResource(R.string.signin_server, state.server), style = MaterialTheme.typography.bodyMedium, color = ArcColors.Subtle)
+            }
+        }
+    }
+}
+@Composable
+private fun Step(number: Int, text: String) {
+    Row(verticalAlignment = Alignment.Top) {
+        Box(Modifier.size(28.dp).background(ArcColors.Surface3, CircleShape), contentAlignment = Alignment.Center) {
+            Text(number.toString(), style = MaterialTheme.typography.labelLarge, color = ArcColors.AccentLight)
+        }
+        Spacer(Modifier.width(14.dp))
+        Text(text, style = MaterialTheme.typography.bodyLarge, color = ArcColors.Foreground, modifier = Modifier.padding(top = 2.dp))
+    }
+}
+/** The code, one character to a box, large enough to read across a room. */
+@Composable
+private fun CodeBoxes(code: String) {
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        code.forEach { c ->
+            Box(
+                Modifier
+                    .size(width = 84.dp, height = 108.dp)
+                    .background(ArcColors.Surface, RoundedCornerShape(12.dp))
+                    .border(2.dp, ArcColors.Surface3, RoundedCornerShape(12.dp)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(c.toString(), fontSize = 56.sp, fontWeight = FontWeight.SemiBold, color = ArcColors.Foreground)
+            }
+        }
+    }
+}

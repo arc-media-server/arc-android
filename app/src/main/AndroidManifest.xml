@@ -15,7 +15,7 @@
         android:required="false" />
 
     <application
-        android:name=".ArcApplication"
+        android:name="org.arcmediaserver.android.ArcApplication"
         android:allowBackup="false"
         android:banner="@drawable/tv_banner"
         android:icon="@mipmap/ic_launcher"
@@ -25,7 +25,7 @@
         android:theme="@style/Theme.Arc">
 
         <activity
-            android:name=".MainActivity"
+            android:name="org.arcmediaserver.android.MainActivity"
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenLayout|screenSize|smallestScreenSize|uiMode"
             android:exported="true"
             android:launchMode="singleTask"
@@ -45,7 +45,7 @@
 
         <!-- Artwork for that row: the launcher can't sign in to Arc, so it reads pictures from here. -->
         <provider
-            android:name=".watchnext.ArtworkProvider"
+            android:name="org.arcmediaserver.android.watchnext.ArtworkProvider"
             android:authorities="org.arcmediaserver.android.artwork"
             android:exported="true" />
     </application>

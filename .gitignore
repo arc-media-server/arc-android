@@ -7,5 +7,6 @@ local.properties
 captures/
 .cxx/
 # Screenshots are generated (./gradlew recordRoborazziDebug), not kept in git.
-app/screenshots/
+tv/screenshots/
+mobile/screenshots/
 
