@@ -1,5 +1,6 @@
 package org.arcmediaserver.android.ui.mobile
 
+import org.arcmediaserver.android.ui.together.roomId
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -110,10 +111,21 @@ fun MobileShell(
     }
     BackHandler(enabled = tab == MobileTab.Libraries && library != null) { library = null }
     BackHandler(enabled = tab != MobileTab.Home && !(tab == MobileTab.Libraries && library != null)) { tab = MobileTab.Home }
+    // Watch Together: a room's card opens its choices; Home's button joins with a code.
+    val container = (androidx.compose.ui.platform.LocalContext.current.applicationContext as org.arcmediaserver.android.ArcApplication).container
+    var roomSheet by rememberSaveable { mutableStateOf<String?>(null) }
+    var joining by rememberSaveable { mutableStateOf(false) }
     val openCard: (MediaCard) -> Unit = { card ->
         val entry = card.queueEntryId()
-        if (entry != null) onPlay(card.item, card.item.resumeMs, entry) else onOpen(card.item)
+        val room = card.roomId()
+        when {
+            room != null -> roomSheet = room
+            entry != null -> onPlay(card.item, card.item.resumeMs, entry)
+            else -> onOpen(card.item)
+        }
     }
+    roomSheet?.let { RoomSheet(container, it, onClose = { roomSheet = null }) }
+    if (joining) JoinSheet(container, onClose = { joining = false })
     val profile = (state.frame as? LoadState.Ready)?.value?.profile
     MobileShellFrame(
         tab = tab,
@@ -121,6 +133,7 @@ fun MobileShell(
         profile = profile,
         topBar = !(tab == MobileTab.Libraries && library != null),
         onAccount = onAccount,
+        onJoinTogether = if (state.together) { { joining = true } } else null,
     ) {
         when (tab) {
             MobileTab.Home -> MobileHomeContent(state, onCard = openCard, onRetry = browse::load, onRetryRow = browse::retryRow)
@@ -163,6 +176,8 @@ fun MobileShellFrame(
     profile: org.arcmediaserver.android.data.Profile?,
     topBar: Boolean,
     onAccount: () -> Unit,
+    /** Join Watch Together with a code, when this server and profile have it. */
+    onJoinTogether: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     val wide = LocalConfiguration.current.screenWidthDp >= 600
@@ -177,7 +192,7 @@ fun MobileShellFrame(
         Scaffold(
             modifier = Modifier.weight(1f),
             containerColor = ArcColors.Background,
-            topBar = { if (topBar) ShellTopBar(profile, onAccount) },
+            topBar = { if (topBar) ShellTopBar(profile, onAccount, onJoinTogether) },
             bottomBar = {
                 if (!wide) NavigationBar(containerColor = ArcColors.Surface) {
                     MobileTab.entries.forEach { t ->
@@ -211,10 +226,11 @@ private fun MobileTab.icon(): ImageVector = when (this) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ShellTopBar(profile: org.arcmediaserver.android.data.Profile?, onAccount: () -> Unit) {
+private fun ShellTopBar(profile: org.arcmediaserver.android.data.Profile?, onAccount: () -> Unit, onJoinTogether: (() -> Unit)?) {
     TopAppBar(
         title = { Image(painterResource(R.drawable.arc_logo), contentDescription = stringResource(R.string.app_name), modifier = Modifier.height(24.dp).aspectRatio(136.02f / 36.2f)) },
         actions = {
+            if (onJoinTogether != null) IconButton(onClick = onJoinTogether) { Icon(ArcIcons.Users, contentDescription = stringResource(R.string.together_join_title)) }
             IconButton(onClick = onAccount) {
                 if (profile != null) Avatar(profile, 32.dp) else Icon(ArcIcons.Settings, contentDescription = stringResource(R.string.nav_settings))
             }
@@ -226,7 +242,7 @@ private fun ShellTopBar(profile: org.arcmediaserver.android.data.Profile?, onAcc
 /**
  * Home's rows, as the profile arranged them in Arc (the same rows as the TV): Continue Watching
  * first with wide cards, then the rest in each row's own style. Rows still loading or empty are
- * left out; Watch Together's row waits for the phone's Watch Together.
+ * left out; Watch Together's rooms sit under Continue Watching, as on the TV.
  */
 @Composable
 fun MobileHomeContent(state: BrowseUiState, onCard: (MediaCard) -> Unit, onRetry: () -> Unit, onRetryRow: (org.arcmediaserver.android.data.HomeRowSpec) -> Unit) {
@@ -236,11 +252,15 @@ fun MobileHomeContent(state: BrowseUiState, onCard: (MediaCard) -> Unit, onRetry
         is LoadState.Ready -> {
             // A title taken out of Continue Watching from its menu leaves the row at once, as on the TV.
             val menu = org.arcmediaserver.android.ui.components.LocalCardMenu.current
-            val rows = state.rows.filter { it.spec.source != RowSource.WatchTogether }.map { r ->
+            val rows = state.rows.map { r ->
                 val cards = r.cards
                 if (menu != null && r.spec.source is RowSource.Continue && cards is LoadState.Ready) r.copy(cards = LoadState.Ready(cards.value.filterNot { menu.offContinue(it.item.id) })) else r
             }
-            val shown = rows.filter { (it.cards as? LoadState.Ready)?.value?.isNotEmpty() == true || it.cards is LoadState.Failed }
+            val shown = org.arcmediaserver.android.data.placeRoomsRow(
+                rows.filter { (it.cards as? LoadState.Ready)?.value?.isNotEmpty() == true || it.cards is LoadState.Failed },
+                isRooms = { it.spec.source == RowSource.WatchTogether },
+                isContinue = { it.spec.source is RowSource.Continue },
+            )
             if (shown.isEmpty() && rows.none { it.cards is LoadState.Loading }) {
                 Column(Modifier.fillMaxSize().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                     Text(stringResource(R.string.home_empty_title), style = MaterialTheme.typography.titleLarge)

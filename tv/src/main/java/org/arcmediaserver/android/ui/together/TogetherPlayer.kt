@@ -18,7 +18,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -37,7 +36,6 @@ import androidx.tv.material3.Text
 import kotlinx.coroutines.delay
 import org.arcmediaserver.android.R
 import org.arcmediaserver.android.data.RoomEnd
-import org.arcmediaserver.android.data.RoomSync
 import org.arcmediaserver.android.data.WatchCode
 import org.arcmediaserver.android.data.WatchRoom
 import org.arcmediaserver.android.ui.components.ArcIcons
@@ -67,31 +65,13 @@ fun TogetherOverlays(
     onCancel: () -> Unit = onLeave,
 ) {
     // A note when someone else changes the shared timeline: "Paused by Jo".
-    var before by remember { mutableStateOf<WatchRoom?>(null) }
-    var notice by remember { mutableStateOf<String?>(null) }
-    val pausedBy = stringResource(R.string.together_paused_by, "%s")
-    val playedBy = stringResource(R.string.together_played_by, "%s")
-    val movedBy = stringResource(R.string.together_moved_by, "%s")
-    LaunchedEffect(room) {
-        val after = room ?: run { before = null; return@LaunchedEffect }
-        val change = RoomSync.changeBy(before, after)
-        before = after
-        if (change != null) {
-            notice = when (change.first) {
-                RoomSync.Change.Paused -> pausedBy
-                RoomSync.Change.Played -> playedBy
-                RoomSync.Change.Moved -> movedBy
-            }.replace("%s", change.second)
-            delay(3_000)
-            notice = null
-        }
-    }
+    val notice = rememberRoomNotice(room)
     Box(Modifier.fillMaxSize()) {
         when {
             room != null && lobby -> TogetherLobby(room, code?.takeIf { it.roomId == room.id }, onStart, onLeave, onNewCode, onInvite, onCancel)
             room != null && !room.available -> Pill(stringResource(R.string.together_unavailable), Modifier.align(Alignment.TopCenter))
             room?.state == "waiting" -> WaitingPill(room, serverNow, Modifier.align(Alignment.TopCenter))
-            notice != null -> Pill(notice!!, Modifier.align(Alignment.TopCenter))
+            notice != null -> Pill(notice, Modifier.align(Alignment.TopCenter))
             room == null && ended != null -> EndedPill(ended, Modifier.align(Alignment.TopCenter))
         }
     }
@@ -124,12 +104,7 @@ private fun EndedPill(ended: RoomEnd, modifier: Modifier) {
 /** "Waiting for Sam…" with the seconds left before the room carries on (at most ten). */
 @Composable
 private fun WaitingPill(room: WatchRoom, serverNow: () -> Long, modifier: Modifier) {
-    var tick by remember { mutableLongStateOf(0L) }
-    LaunchedEffect(room.revision) { while (true) { delay(500); tick++ } }
-    val slow = RoomSync.waitingFor(room)
-    val seconds = room.waitUntilMs?.let { maxOf(0L, (it - serverNow() + 999) / 1000) }?.takeIf { tick >= 0 } ?: 0
-    val text = if (slow.isNotEmpty()) stringResource(R.string.together_waiting_for, slow.joinToString(", ")) else stringResource(R.string.together_waiting)
-    Pill(if (seconds > 0) stringResource(R.string.together_waiting_seconds, text, seconds.toInt()) else text, modifier)
+    Pill(waitingText(room, serverNow), modifier)
 }
 
 /**

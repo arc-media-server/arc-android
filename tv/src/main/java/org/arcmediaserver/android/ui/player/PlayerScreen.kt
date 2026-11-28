@@ -108,9 +108,7 @@ fun PlayerRoute(itemId: String, startMs: Long, entryId: String? = null, carryOn:
     // Invite People… from the lobby or the Watch Together menu (host).
     var invitingMore by remember { mutableStateOf(false) }
     // Watch Together's lobby shows until the room first plays (or it was under way on joining).
-    var lobbyDone by remember(state.room?.id) { mutableStateOf(false) }
-    state.room?.let { if (org.arcmediaserver.android.data.RoomSync.startedOnce(it)) lobbyDone = true }
-    val inLobby = state.room?.available == true && !lobbyDone
+    val inLobby = org.arcmediaserver.android.ui.together.rememberInLobby(state.room)
     // Up Next (web Player.tsx): a countdown when the credits start and again at the end; Play Now
     // goes straight on, Cancel lets the credits play (or, at the end, closes the player, as Plex).
     var upNextIn by remember { mutableStateOf<Int?>(null) }

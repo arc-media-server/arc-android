@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -19,7 +18,6 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import org.arcmediaserver.android.AppContainer
 import org.arcmediaserver.android.R
-import org.arcmediaserver.android.data.Item
 import org.arcmediaserver.android.data.ListedRoom
 import org.arcmediaserver.android.data.WatchPerson
 import org.arcmediaserver.android.ui.components.ArcIcons
@@ -30,12 +28,6 @@ import org.arcmediaserver.android.ui.components.PopoverPlace
 import org.arcmediaserver.android.ui.components.Spinner
 import org.arcmediaserver.android.ui.components.requestWhenReady
 
-/** Who the picker invites for: a new room for a title, or more people to the room this TV hosts. */
-sealed interface InviteTarget {
-    data class NewRoom(val item: Item, val startMs: Long) : InviteTarget
-    data class MoreTo(val itemId: String?) : InviteTarget
-}
-
 /**
  * The web's invite dialog (components/WatchTogether.tsx InviteDialog) as a TV menu: the people this
  * profile may invite, each ticked or not with OK ("Can't watch this title" can't be chosen), then
@@ -44,53 +36,17 @@ sealed interface InviteTarget {
  */
 @Composable
 fun InvitePicker(container: AppContainer, target: InviteTarget, onUseCode: (() -> Unit)?, onClose: () -> Unit) {
-    val scope = rememberCoroutineScope()
-    var people by remember { mutableStateOf<List<WatchPerson>?>(null) }
-    var failed by remember { mutableStateOf(false) }
-    var loads by remember { mutableIntStateOf(0) }
-    var chosen by remember { mutableStateOf(setOf<String>()) }
-    var busy by remember { mutableStateOf(false) }
-    var problem by remember { mutableStateOf<Int?>(null) }
-    var made by remember { mutableStateOf<ListedRoom?>(null) }
-    val itemId = when (target) {
-        is InviteTarget.NewRoom -> target.item.id
-        is InviteTarget.MoreTo -> target.itemId
-    }
-    LaunchedEffect(loads) {
-        failed = false
-        val list = container.together.people(itemId)
-        if (list == null) failed = true else people = list
-    }
-    val room = made
+    val flow = rememberInviteFlow(container, target, onDone = onClose)
+    val room = flow.made
     if (room != null) {
         // Made: the room waits on Home; Join Now goes in at once (and opens the lobby).
         RoomMade(container, room, onClose)
         return
     }
     InvitePickerContent(
-        title = (target as? InviteTarget.NewRoom)?.item?.title,
-        people = people, failed = failed, chosen = chosen, busy = busy, problem = problem,
-        onToggle = { p -> chosen = if (p.id in chosen) chosen - p.id else chosen + p.id },
-        onRetry = { loads++ },
-        onDone = {
-            if (!busy) {
-                busy = true
-                problem = null
-                scope.launch {
-                    when (target) {
-                        is InviteTarget.NewRoom -> {
-                            val (result, room) = container.together.invite(target.item, target.startMs, chosen.toList())
-                            if (room != null) made = room else problem = problemFor(result)
-                        }
-                        is InviteTarget.MoreTo -> {
-                            val result = container.together.inviteMore(chosen.toList())
-                            if (result == InviteResult.Done) onClose() else problem = problemFor(result)
-                        }
-                    }
-                    busy = false
-                }
-            }
-        },
+        title = flow.title,
+        people = flow.people, failed = flow.failed, chosen = flow.chosen, busy = flow.busy, problem = flow.problem,
+        onToggle = flow::toggle, onRetry = flow::retry, onDone = flow::done,
         onUseCode = onUseCode, onClose = onClose,
     )
 }
@@ -137,13 +93,7 @@ fun InvitePickerContent(
                     PopoverItem(
                         p.name,
                         icon = if (on) ArcIcons.Check else null,
-                        detail = stringResource(
-                            when {
-                                !p.canWatch -> R.string.together_cant_watch
-                                p.friend -> R.string.together_friend
-                                else -> R.string.together_household
-                            },
-                        ),
+                        detail = stringResource(personDetail(p)),
                         focus = if (i == 0) first else null,
                     ) {
                         if (p.canWatch) onToggle(p)
@@ -159,12 +109,6 @@ fun InvitePickerContent(
         }
     }
     LaunchedEffect(people == null, failed) { if (people != null || failed) first.requestWhenReady() }
-}
-
-private fun problemFor(result: InviteResult): Int? = when (result) {
-    InviteResult.Done -> null
-    InviteResult.TooManyRooms -> R.string.together_too_many_rooms
-    InviteResult.Failed -> R.string.together_invite_failed
 }
 
 /** "Your room for Dune is ready. It's on Home under Watch Together." with Join Now and Not Now. */
