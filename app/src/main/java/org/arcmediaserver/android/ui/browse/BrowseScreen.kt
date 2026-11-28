@@ -1083,7 +1083,7 @@ private fun RecommendedView(rows: List<org.arcmediaserver.android.data.Recommend
 
 /** A Recommended row's title in the app's language, from what the server says it is (web recommendedTitle). */
 @Composable
-private fun recommendedTitle(row: org.arcmediaserver.android.data.RecommendedRow, library: Library): String {
+internal fun recommendedTitle(row: org.arcmediaserver.android.data.RecommendedRow, library: Library): String {
     val shows = library.kind == "shows"
     val name = row.name.orEmpty()
     return when (row.type) {

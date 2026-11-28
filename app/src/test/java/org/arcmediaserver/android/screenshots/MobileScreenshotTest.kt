@@ -23,6 +23,25 @@ import org.arcmediaserver.android.ui.mobile.Controls
 import org.arcmediaserver.android.ui.mobile.MobileDetailsScreen
 import org.arcmediaserver.android.ui.mobile.MobileHomeContent
 import org.arcmediaserver.android.ui.mobile.MobileLibrary
+import org.arcmediaserver.android.ui.mobile.LibraryCallbacks
+import org.arcmediaserver.android.ui.mobile.SortChoices
+import org.arcmediaserver.android.ui.mobile.FilterChoices
+import org.arcmediaserver.android.ui.mobile.SheetBody
+import org.arcmediaserver.android.ui.mobile.MenuEntries
+import org.arcmediaserver.android.ui.mobile.PlaylistList
+import org.arcmediaserver.android.ui.mobile.PlayerSheetPage
+import org.arcmediaserver.android.ui.mobile.RatingList
+import org.arcmediaserver.android.ui.mobile.VersionList
+import org.arcmediaserver.android.ui.mobile.MobilePlaylists
+import org.arcmediaserver.android.ui.mobile.MobileTitlesPage
+import org.arcmediaserver.android.ui.details.titleMenuEntries
+import org.arcmediaserver.android.ui.browse.LibraryTab
+import org.arcmediaserver.android.ui.browse.LibraryQuery
+import org.arcmediaserver.android.ui.browse.LibraryExtras
+import org.arcmediaserver.android.ui.browse.FilterKind
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
 import org.arcmediaserver.android.ui.mobile.MobilePersonScreen
 import org.arcmediaserver.android.ui.mobile.MobileProfilesScreen
 import org.arcmediaserver.android.ui.mobile.MobileSearch
@@ -41,6 +60,9 @@ import org.arcmediaserver.android.ui.theme.ArcColors
 import org.arcmediaserver.android.ui.theme.ArcMobileTheme
 import org.junit.Rule
 import org.junit.Test
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
+import org.arcmediaserver.android.ui.player.PlayerMenu
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
@@ -105,11 +127,174 @@ class MobileScreenshotTest {
     @Test
     fun library() = shot("phone-library") {
         MobileShellFrame(MobileTab.Libraries, onTab = {}, profile = Fixtures.profiles[0], topBar = false, onAccount = {}) {
+            // The Library tab, sorted by Recently Added with one filter on.
             MobileLibrary(
-                home.copy(section = Section.Library(1), library = LoadState.Ready(LibraryPage.of(Fixtures.libraries[0], Fixtures.movies + Fixtures.moreMovies))),
-                onBack = {}, onOpen = {}, onNeed = {}, onRetry = {},
+                library(LibraryTab.Titles, LibraryPage.of(Fixtures.libraries[0], Fixtures.movies + Fixtures.moreMovies, query = LibraryQuery(sort = "added", unwatched = true))),
+                callbacks,
             )
         }
+    }
+
+    private val callbacks = LibraryCallbacks({}, {}, {}, {}, {}, {}, {}, {}, {}, {})
+
+    private val collections = listOf(
+        org.arcmediaserver.android.data.CollectionRef("c1", "Dune Collection", "auto", 2, org.arcmediaserver.android.data.Images(primary = "art:poster:Dune Collection")),
+        org.arcmediaserver.android.data.CollectionRef("c2", "Spider-Man: Spider-Verse Collection", "auto", 2, org.arcmediaserver.android.data.Images(primary = "art:poster:Spider-Man: Spider-Verse Collection")),
+    )
+
+    private fun library(tab: LibraryTab, page: LibraryPage = LibraryPage.of(Fixtures.libraries[0], Fixtures.movies), extras: LibraryExtras = LibraryExtras(collections = LoadState.Ready(collections))) =
+        home.copy(section = Section.Library(page.library.id), library = LoadState.Ready(page), libraryTab = tab, libraryExtras = extras)
+
+    @Test
+    fun libraryRecommended() = shot("phone-library-recommended") {
+        MobileShellFrame(MobileTab.Libraries, onTab = {}, profile = Fixtures.profiles[0], topBar = false, onAccount = {}) {
+            MobileLibrary(
+                library(
+                    LibraryTab.Recommended,
+                    extras = LibraryExtras(
+                        recommended = LoadState.Ready(
+                            listOf(
+                                org.arcmediaserver.android.data.RecommendedRow(type = "recently_added", items = Fixtures.movies),
+                                org.arcmediaserver.android.data.RecommendedRow(type = "because_you_watched", name = "Dune: Part Two", items = Fixtures.movies.reversed()),
+                                org.arcmediaserver.android.data.RecommendedRow(type = "top_rated", items = Fixtures.movies.drop(2)),
+                            ),
+                        ),
+                        collections = LoadState.Ready(collections),
+                    ),
+                ),
+                callbacks,
+            )
+        }
+    }
+
+    @Test
+    fun libraryCollections() = shot("phone-library-collections") {
+        MobileShellFrame(MobileTab.Libraries, onTab = {}, profile = Fixtures.profiles[0], topBar = false, onAccount = {}) {
+            MobileLibrary(library(LibraryTab.Collections), callbacks)
+        }
+    }
+
+    @Test
+    fun libraryFolders() = shot("phone-library-folders") {
+        // A home videos library's Folders tab, a folder down: the way down, two folders and a video.
+        val video = Fixtures.movies[0].copy(id = "v1", kind = "movie", title = "Arrival day", year = 2024)
+        val folders = org.arcmediaserver.android.data.FolderPage(
+            path = "0/Holidays 2024",
+            trail = listOf(org.arcmediaserver.android.data.FolderCrumb("Holidays 2024", "0/Holidays 2024")),
+            folders = listOf(
+                org.arcmediaserver.android.data.VideoFolder("Cornwall", "0/Holidays 2024/Cornwall", 1, cover = "art:still:Cornwall"),
+                org.arcmediaserver.android.data.VideoFolder("Spain", "0/Holidays 2024/Spain", 12, cover = "art:still:Spain"),
+            ),
+            items = listOf(video),
+        )
+        MobileShellFrame(MobileTab.Libraries, onTab = {}, profile = Fixtures.profiles[0], topBar = false, onAccount = {}) {
+            MobileLibrary(
+                library(
+                    LibraryTab.Folders,
+                    LibraryPage.of(Fixtures.libraries[2], listOf(video)),
+                    LibraryExtras(folderPath = "0/Holidays 2024", folders = LoadState.Ready(folders), collections = LoadState.Ready(emptyList())),
+                ),
+                callbacks,
+            )
+        }
+    }
+
+    /** A bottom sheet as it opens over the page (Robolectric can't capture a sheet's own window). */
+    @Composable
+    private fun Sheet(content: @Composable () -> Unit) {
+        Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.5f)), contentAlignment = androidx.compose.ui.Alignment.BottomCenter) {
+            androidx.compose.foundation.layout.Column(
+                Modifier.fillMaxWidth()
+                    .background(ArcColors.Surface2, androidx.compose.foundation.shape.RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+                    .padding(top = 22.dp, bottom = 16.dp),
+            ) { content() }
+        }
+    }
+
+    @Test
+    fun sortSheet() = shot("phone-sort-sheet") {
+        Sheet { SortChoices(LibraryQuery(sort = "added"), onChoose = {}) }
+    }
+
+    private val mediaFacets = run {
+        fun f(vararg v: String) = v.map { org.arcmediaserver.android.data.Facet(it, 3) }
+        org.arcmediaserver.android.data.Facets(
+            genres = f("Drama", "Science Fiction"), decades = f("2020", "2010"), resolutions = f("4k", "1080"),
+            dynamicRanges = f("dolby_vision", "hdr10", "sdr"), videoCodecs = f("hevc"),
+            audioCodecs = f("truehd", "eac3", "aac"), audioChannels = f("8", "6", "2"),
+        )
+    }
+
+    @Test
+    fun filterSheet() = shot("phone-filter-sheet") {
+        // Each filter with what it's set to; one video format only, so Video Format isn't offered.
+        Sheet { FilterChoices(LibraryQuery(watchState = "unstarted", dynamicRange = "dolby_vision", audioChannels = 8), mediaFacets, onChoose = {}) }
+    }
+
+    @Test
+    fun filterValues() = shot("phone-filter-values") {
+        Sheet { FilterChoices(LibraryQuery(dynamicRange = "dolby_vision"), mediaFacets, onChoose = {}, startOn = FilterKind.Hdr) }
+    }
+
+    @Test
+    fun cardMenu() = shot("phone-card-menu") {
+        // A long press on a film's card: the TV's card menu, as a bottom sheet.
+        val item = Fixtures.movieWithFile
+        Box(Modifier.fillMaxSize()) {
+            MobileHomeContent(home, onCard = {}, onRetry = {}, onRetryRow = {})
+            Sheet {
+                SheetBody(item) {
+                    MenuEntries(titleMenuEntries(item, onWatched = {}, onWatchlist = {}, onMediaInfo = {}, onQueue = {}, onAddToPlaylist = {}), onClose = {})
+                }
+            }
+        }
+    }
+
+    @Test
+    fun playlistSheet() = shot("phone-playlist-sheet") {
+        val item = Fixtures.movieWithFile
+        Sheet {
+            SheetBody(item) {
+                PlaylistList(
+                    item,
+                    LoadState.Ready(
+                        listOf(
+                            org.arcmediaserver.android.data.PlaylistInfo("p1", "Movie Night", count = 6),
+                            org.arcmediaserver.android.data.PlaylistInfo("p2", "Unwatched 4K", count = 31, smartFilter = kotlinx.serialization.json.buildJsonObject { put("resolution", kotlinx.serialization.json.JsonPrimitive("4k")) }),
+                            org.arcmediaserver.android.data.PlaylistInfo("p3", "Short List", count = 1),
+                        ),
+                    ),
+                    onPick = {}, onRetry = {},
+                )
+            }
+        }
+    }
+
+    @Test
+    fun playlists() = shot("phone-playlists") {
+        val posters = Fixtures.movies.take(4).mapNotNull { it.images?.primary }
+        MobilePlaylists(
+            LoadState.Ready(
+                listOf(
+                    org.arcmediaserver.android.data.PlaylistInfo("p1", "Movie Night", count = 6, durationMs = 46_140_000, images = posters),
+                    org.arcmediaserver.android.data.PlaylistInfo("p2", "Short List", count = 1, images = posters.take(1)),
+                ),
+            ),
+            onBack = {}, onOpen = {}, onRetry = {},
+        )
+    }
+
+    @Test
+    fun collection() = shot("phone-collection") {
+        MobileTitlesPage(
+            title = "Dune Collection",
+            line = "2 titles",
+            overview = "Denis Villeneuve's adaptation of Frank Herbert's novel, in two parts.",
+            items = Fixtures.movies.take(3),
+            landscape = false,
+            empty = null,
+            onBack = {}, onOpen = {}, onPlay = {},
+        )
     }
 
     @Test
@@ -121,7 +306,7 @@ class MobileScreenshotTest {
 
     @Test
     fun film() = shot("phone-film") {
-        MobileDetailsScreen(Details(Fixtures.movieWithFile), onPlay = { _: Item, _: Long -> }, onWatched = {}, onWatchlist = {}, onShuffle = null, onOpen = {}, onPerson = {})
+        MobileDetailsScreen(Details(Fixtures.movieWithFile), onPlay = { _: Item, _: Long -> }, onWatched = {}, onWatchlist = {}, onShuffle = null, onOpen = {}, onPerson = {}, onMore = {})
     }
 
     @Test
@@ -167,9 +352,91 @@ class MobileScreenshotTest {
         Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.DarkGray)) {
             Controls(
                 PlayerUiState(item = Fixtures.seasons[0].episodes[2], plan = Fixtures.plan, loading = false, playing = true, positionMs = 600_000, durationMs = Fixtures.plan.durationMs),
-                dragMs = null, onDrag = {}, onDragEnd = {}, onTogglePlay = {}, onSeekBy = {}, onTracks = {}, onClose = {},
+                dragMs = null, onDrag = {}, onDragEnd = {}, onTogglePlay = {}, onSeekBy = {}, onTracks = {}, onSettings = {}, onClose = {},
             )
         }
+    }
+
+    private val playing = PlayerUiState(
+        item = Fixtures.seasons[0].episodes[2], plan = Fixtures.plan, loading = false, playing = true,
+        positionMs = 600_000, durationMs = Fixtures.plan.durationMs, subtitle = Fixtures.plan.subtitleTracks[0],
+        subtitleOffsets = mapOf("1:s:3" to 500L),
+    )
+
+    /** A page of the player's sheet over the paused video, as wide as Material's sheet gets sideways. */
+    private fun playerSheet(name: String, page: PlayerMenu, state: PlayerUiState = playing, back: Boolean = true) = shot(name) {
+        Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.DarkGray)) {
+            Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.5f)), contentAlignment = androidx.compose.ui.Alignment.BottomCenter) {
+                androidx.compose.foundation.layout.Column(
+                    Modifier.widthIn(max = 640.dp).fillMaxWidth().heightIn(max = 360.dp)
+                        .background(ArcColors.Surface2, androidx.compose.foundation.shape.RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+                        .padding(top = 22.dp),
+                ) {
+                    PlayerSheetPage(
+                        page, state, state.plan!!,
+                        info = listOf("Video" to "HEVC · 3840×1608 · 23.976 fps", "Dynamic range" to "HDR10", "Audio" to "E-AC-3 5.1"),
+                        onBack = if (back) { {} } else null, onOpen = {}, onAudio = {}, onSubtitle = {}, onVersion = {}, onQuality = {},
+                        onChapter = {}, onSpeed = {}, onZoom = {}, onShiftSubtitles = {},
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w891dp-h411dp-land-xxhdpi")
+    fun playerPlayback() = playerSheet("phone-player-playback", PlayerMenu.Playback, back = false)
+
+    @Test
+    @Config(qualifiers = "w891dp-h411dp-land-xxhdpi")
+    fun playerTracks() = playerSheet("phone-player-tracks", PlayerMenu.Subtitles, back = false)
+
+    @Test
+    @Config(qualifiers = "w891dp-h411dp-land-xxhdpi")
+    fun playerQuality() = playerSheet("phone-player-quality", PlayerMenu.Quality, playing.copy(automaticKbps = 4000))
+
+    @Test
+    @Config(qualifiers = "w891dp-h411dp-land-xxhdpi")
+    fun playerSpeed() = playerSheet("phone-player-speed", PlayerMenu.Speed, playing.copy(speed = 1.25f))
+
+    @Test
+    @Config(qualifiers = "w891dp-h411dp-land-xxhdpi")
+    fun playerChapters() = playerSheet("phone-player-chapters", PlayerMenu.Chapters, playing.copy(positionMs = 1_500_000))
+
+    @Test
+    @Config(qualifiers = "w891dp-h411dp-land-xxhdpi")
+    fun playerTiming() = playerSheet("phone-player-timing", PlayerMenu.SubtitleTiming)
+
+    @Test
+    @Config(qualifiers = "w891dp-h411dp-land-xxhdpi")
+    fun playerInfo() = playerSheet("phone-player-info", PlayerMenu.Info)
+
+    @Test
+    fun ratingSheet() = shot("phone-rating-sheet") {
+        val item = Fixtures.movieWithFile.copy(userData = Fixtures.movieWithFile.userData?.copy(rating = 8))
+        Sheet { SheetBody(item) { RatingList(item, onRate = {}) } }
+    }
+
+    /** Dune with three versions: the 4K HDR file, a 1080p copy and a Director's Cut. */
+    private val versions = run {
+        val file = Fixtures.movieWithFile.files[0]
+        val hd = file.copy(id = 12, size = 14_800_000_000, streams = listOf(file.streams[0].copy(width = 1920, height = 804, colorTransfer = "bt709", colorPrimaries = "bt709", codec = "h264")) + file.streams.drop(1))
+        Fixtures.movieWithFile.copy(files = listOf(file, hd, file.copy(id = 13, edition = "Director's Cut")), userData = Fixtures.movieWithFile.userData?.copy(rating = 8))
+    }
+
+    @Test
+    fun titleMenu() = shot("phone-title-menu") {
+        // A title page's More, now with Play Version (it has three) and Rate (with its stars).
+        Sheet {
+            SheetBody(versions) {
+                MenuEntries(titleMenuEntries(versions, onWatched = {}, onWatchlist = {}, onMediaInfo = {}, onQueue = {}, onPlayVersion = {}, onAddToPlaylist = {}, onRate = {}), onClose = {})
+            }
+        }
+    }
+
+    @Test
+    fun versionSheet() = shot("phone-version-sheet") {
+        Sheet { SheetBody(versions) { VersionList(versions, onPlay = {}) } }
     }
 
     @Test
