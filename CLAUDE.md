@@ -21,11 +21,12 @@ when the server is checked out beside this one, otherwise from GitHub. The essen
 - **To-do list:** tick arc-android#2 items with the PR that did them; add what you find.
 - **Feel:** native Google TV (Compose for TV, standard focus, Back always works), Plex for Android
   TV's behaviour first; the profile picker matches the web's. Colours live only in
-  `ui/theme/Theme.kt` (logo #7fdccd -> #0b7d72). Split into `core`/`tv`/`mobile` modules when the
-  phone interface starts.
-- **Text:** every user-facing string in `app/src/main/res/values/strings.xml`.
+  `ui/theme/Theme.kt` (logo #7fdccd -> #0b7d72).
+- **Text:** every user-facing string in `core/src/main/res/values/strings.xml`.
 - **Logging:** Android `Log` with tag `Arc`.
-- **Layout:** `data/` (API client `ArcApi`, models, session store with a Keystore-encrypted token,
-  Home rows), `playback/` (device capabilities, converted-stream clock), `ui/` (one ViewModel and
-  stateless screen per screen; `theme/`, `components/`); `app/src/test/` (unit, Roborazzi
-  screenshot and opt-in `LiveServerTest` tests); `tools/setup-sdk.sh` (Android SDK on Linux).
+- **Modules:** `core` (shared: `data/` with the API client `ArcApi`, models, the session store with
+  a Keystore-encrypted token and Home rows; `playback/`; `ui/` ViewModels, routes, menu logic,
+  `theme/`, `components/`; `res/`), `tv` (TV screens, `ArcNavHost`), `mobile` (phone screens,
+  `MobileNavHost`), `app` (MainActivity, manifest, signing), `testing` (screenshot fixtures). Logic
+  both interfaces need goes in `core`, never copied. Tests in each module's `src/test/` (Roborazzi
+  shots in `tv`/`mobile`, opt-in `LiveServerTest` in `core`); `tools/setup-sdk.sh` (SDK on Linux).

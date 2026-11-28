@@ -15,4 +15,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "arc-android"
-include(":app")
+include(":app", ":core", ":tv", ":mobile", ":testing")
