@@ -579,4 +579,12 @@
     <string name="mobile_settings_change">Change</string>
     <string name="mobile_settings_sign_out_note">Signs this device out of Arc</string>
     <string name="mobile_about_app_name">Arc for Android</string>
+    <string name="diagnostics_send">Send logs</string>
+    <string name="diagnostics_detailed">Detailed logging</string>
+    <string name="diagnostics_note">Detailed logging turns off after two hours. Sending shares recent app events with this server’s admin.</string>
+    <string name="diagnostics_crash">Arc encountered an error last time. Send logs to your server?</string>
+    <string name="diagnostics_empty">There are no app logs to send.</string>
+    <string name="diagnostics_sent">Logs sent.</string>
+    <string name="diagnostics_unsupported">Update your Arc server to send logs.</string>
+    <string name="diagnostics_failed">Could not send logs. Try again.</string>
 </resources>
