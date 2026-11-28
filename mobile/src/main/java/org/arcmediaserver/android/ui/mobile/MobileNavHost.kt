@@ -56,6 +56,7 @@ fun MobileNavHost() {
     val nav = rememberNavController()
     val container = (LocalContext.current.applicationContext as ArcApplication).container
     KeepDownloading()
+    org.arcmediaserver.android.ui.together.FollowWatchTogether(nav, container)
     MobileScreens(container) { MobileCardMenuHost(container) {
         NavHost(nav, startDestination = LaunchDest) {
             composable<LaunchDest> { MobileLaunchRoute(onDestination = nav::go, onChangeServer = { nav.startAt(ServerDest) }, onDownloads = { nav.navigate(DownloadsDest) }) }
@@ -128,6 +129,7 @@ fun MobileNavHost() {
                     dest.entryId,
                     dest.carryOn,
                     dest.fileId,
+                    together = dest.together,
                     onClose = { nav.popBackStack() },
                     download = dest.download,
                     // The next title replaces this one, so Back still returns to where play began.

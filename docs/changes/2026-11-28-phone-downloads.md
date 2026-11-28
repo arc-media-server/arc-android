@@ -85,7 +85,9 @@ download (arc-media-server#547). Screenshots: [`2026-11-28-phone-downloads/`](20
 
 ## Checks
 
-- `./gradlew assembleDebug testDebugUnitTest recordRoborazziDebug`: passed.
+- `./gradlew assembleDebug testDebugUnitTest recordRoborazziDebug`: passed after merging main (with
+  Watch Together, #92). core ran 228 tests (2 skipped), tv 134 (12 skipped: the opt-in live tests)
+  and mobile 52.
 - New unit tests:
   - `AssetTransferTest` (8 tests):
     - a whole file;
@@ -112,7 +114,8 @@ download (arc-media-server#547). Screenshots: [`2026-11-28-phone-downloads/`](20
   - phone-download-sheet;
   - phone-film-downloading;
   - phone-show-downloads;
-  - phone-settings-downloads.
+  - phone-settings-downloads;
+  - phone-home-top-bar: Home's top bar with Join with a Code, Downloads and the profile.
 - The title page's action row now shares its width equally between the buttons, so a fourth
   button (Download) no longer breaks "More" across two lines. phone-show and tablet-show were
   checked after this change.

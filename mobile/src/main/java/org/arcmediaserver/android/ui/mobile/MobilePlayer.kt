@@ -92,7 +92,9 @@ import org.arcmediaserver.android.ui.player.statsRows
  * reporting and subtitles), with touch controls as Android's own players have them. It turns the
  * phone sideways and hides the system bars while it's open; tap shows or hides the controls,
  * double-tap either side goes back or forward 10 seconds. Leaving the app while it plays carries
- * on in picture-in-picture; leaving while paused, or closing that window, pauses.
+ * on in picture-in-picture; leaving while paused, or closing that window, pauses. In a Watch
+ * Together room the room decides when it plays: leaving the app (other than into the small
+ * window) leaves the room, so the others aren't held up or paused by a phone in a pocket.
  */
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
@@ -102,20 +104,28 @@ fun MobilePlayerRoute(
     entryId: String?,
     carryOn: Boolean,
     fileId: Long?,
+    together: Boolean = false,
     onClose: () -> Unit,
     download: String? = null,
     onPlayNextEntry: (Item, String?) -> Unit,
 ) {
     val context = LocalContext.current
     val container = (context.applicationContext as ArcApplication).container
-    val vm: PlayerViewModel = viewModel(factory = viewModelFactory { initializer { PlayerViewModel(container, context.applicationContext, itemId, startMs, entryId, carryOn, fileId, together = false, downloadKey = download) } })
+    val vm: PlayerViewModel = viewModel(factory = viewModelFactory { initializer { PlayerViewModel(container, context.applicationContext, itemId, startMs, entryId, carryOn, fileId, together, downloadKey = download) } })
     val state by vm.state.collectAsStateWithLifecycle()
     FullScreenLandscape()
     // Leaving the app while it plays carries on in a small window; closing that window (or leaving
     // while paused) stops the app, which pauses, as before.
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { vm.pause() }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { if (state.room != null) onClose() else vm.pause() }
     val stats by vm.stats.collectAsStateWithLifecycle()
     val inPip = PictureInPicture(state.playing, stats.width, stats.height, onToggle = vm::togglePlay)
+    // Watch Together: the code to share (host), Invite People…, and the lobby until the room first plays.
+    val roomCode by container.together.code.collectAsStateWithLifecycle()
+    val code = roomCode?.takeIf { it.roomId == state.room?.id }
+    var invitingMore by remember { mutableStateOf(false) }
+    val inLobby = org.arcmediaserver.android.ui.together.rememberInLobby(state.room)
+    // In a room, the host's next title moves the whole room on (FollowWatchTogether follows).
+    val playNext: (Item) -> Unit = { next -> if (state.room != null) vm.playNextInRoom(next) else onPlayNextEntry(next, state.nextEntryId) }
 
     var controls by remember { mutableStateOf(true) }
     var lastTouch by remember { mutableLongStateOf(0L) }
@@ -140,7 +150,7 @@ fun MobilePlayerRoute(
     }
     LaunchedEffect(upNextIn) {
         val seconds = upNextIn ?: return@LaunchedEffect
-        if (seconds <= 0) state.next?.let { onPlayNextEntry(it, state.nextEntryId) } else {
+        if (seconds <= 0) state.next?.let(playNext) else {
             delay(1_000)
             upNextIn = seconds - 1
         }
@@ -175,6 +185,7 @@ fun MobilePlayerRoute(
                         onSeekBy = { vm.seekBy(it); lastTouch = System.currentTimeMillis() },
                         onTracks = { sheet = PlayerMenu.Subtitles },
                         onSettings = { sheet = PlayerMenu.Playback },
+                        onTogether = if (state.room != null) { { sheet = PlayerMenu.Together } } else null,
                         onClose = onClose,
                     )
                 }
@@ -190,11 +201,39 @@ fun MobilePlayerRoute(
                 }
                 val next = state.next
                 val seconds = upNextIn
-                if (next != null && seconds != null && !inPip) UpNextBar(next, seconds, onPlayNow = { onPlayNextEntry(next, state.nextEntryId) }, onCancel = { upNextIn = null; onClose() })
+                if (next != null && seconds != null && !inPip) UpNextBar(next, seconds, onPlayNow = { playNext(next) }, onCancel = { upNextIn = null; onClose() })
+                // Watch Together: the lobby, "Waiting for Sam…", and who paused, played or moved the room.
+                if (!inPip && (state.room != null || state.roomEnded != null)) {
+                    MobileTogetherOverlays(
+                        room = state.room, lobby = inLobby, ended = state.roomEnded, code = code,
+                        serverNow = vm::serverNow,
+                        onStart = vm::togglePlay,
+                        onLeave = onClose,
+                        onNewCode = vm::newRoomCode,
+                        onInvite = { invitingMore = true },
+                        onCancel = { vm.cancelRoom(); onClose() },
+                    )
+                }
             }
         }
     }
-    if (!inPip) sheet?.let { PlayerSheet(it, state, vm, onDismiss = { sheet = null }) }
+    if (!inPip) sheet?.let {
+        PlayerSheet(
+            it, state, vm, onDismiss = { sheet = null },
+            room = RoomActions(
+                onLeave = { sheet = null; onClose() },
+                onEnd = { sheet = null; vm.endRoom() },
+                onNewCode = code?.let { { vm.newRoomCode() } },
+                onInvite = { sheet = null; invitingMore = true },
+                code = code?.code,
+            ),
+        )
+    }
+    if (invitingMore && state.room?.hosting == true && !inPip) {
+        TogetherSheet(onClose = { invitingMore = false }) {
+            InvitePage(container, org.arcmediaserver.android.ui.together.InviteTarget.MoreTo(state.room?.itemId), onUseCode = null, onClose = { invitingMore = false })
+        }
+    }
 }
 
 /** Sideways and full screen while the player is open; the phone's own orientation and bars after. */
@@ -225,6 +264,8 @@ internal fun Controls(
     onTracks: () -> Unit,
     onSettings: () -> Unit,
     onClose: () -> Unit,
+    /** Watch Together's menu, while this player is in a room. */
+    onTogether: (() -> Unit)? = null,
 ) {
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.6f), 0.3f to Color.Transparent, 0.65f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.75f)))) {
         // Title, and the episode it is, at the top with Close and the tracks.
@@ -241,6 +282,7 @@ internal fun Controls(
             if (plan != null && (plan.audioTracks.size > 1 || plan.subtitleTracks.isNotEmpty())) {
                 IconButton(onClick = onTracks) { Icon(ArcIcons.Captions, contentDescription = stringResource(R.string.mobile_player_tracks), tint = Color.White) }
             }
+            if (onTogether != null) IconButton(onClick = onTogether) { Icon(ArcIcons.Users, contentDescription = stringResource(R.string.together_title), tint = Color.White) }
             if (plan != null) IconButton(onClick = onSettings) { Icon(ArcIcons.Settings, contentDescription = stringResource(R.string.player_playback), tint = Color.White) }
         }
         // Back 10 seconds, play or pause, forward 10 seconds, in the middle.
@@ -314,7 +356,7 @@ private fun CenterMessage(title: String, body: String, action: String, onAction:
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PlayerSheet(start: PlayerMenu, state: PlayerUiState, vm: PlayerViewModel, onDismiss: () -> Unit) {
+private fun PlayerSheet(start: PlayerMenu, state: PlayerUiState, vm: PlayerViewModel, onDismiss: () -> Unit, room: RoomActions = RoomActions()) {
     val plan = state.plan ?: return
     val stats by vm.stats.collectAsStateWithLifecycle()
     var pages by remember { mutableStateOf(listOf(start)) }
@@ -333,9 +375,19 @@ private fun PlayerSheet(start: PlayerMenu, state: PlayerUiState, vm: PlayerViewM
             onSpeed = { vm.setSpeed(it); onDismiss() },
             onZoom = vm::toggleZoom,
             onShiftSubtitles = vm::shiftSubtitles,
+            room = room,
         )
     }
 }
+
+/** Watch Together's choices in the player's sheet: Leave, End for Everyone, a new code, Invite People…. */
+internal data class RoomActions(
+    val onLeave: () -> Unit = {},
+    val onEnd: () -> Unit = {},
+    val onNewCode: (() -> Unit)? = null,
+    val onInvite: (() -> Unit)? = null,
+    val code: String? = null,
+)
 
 /** One page of the player's sheet: drawn on its own in the screenshots, which can't capture a sheet's window. */
 @Composable
@@ -354,11 +406,13 @@ internal fun PlayerSheetPage(
     onSpeed: (Float) -> Unit,
     onZoom: () -> Unit,
     onShiftSubtitles: (Long?) -> Unit,
+    room: RoomActions = RoomActions(),
 ) {
     @Composable
     fun content(menu: PlayerMenu) = playerMenuContent(
         menu, state, plan, onAudio, onSubtitle, onVersion, onQuality, onChapter, onSpeed,
         onZoom = onZoom, speedAsList = true, onOpen = onOpen, onShiftSubtitles = onShiftSubtitles,
+        onLeaveRoom = room.onLeave, onEndRoom = room.onEnd, onNewCode = room.onNewCode, onInvite = room.onInvite, roomCode = room.code,
     )
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 16.dp)) {
         when (page) {

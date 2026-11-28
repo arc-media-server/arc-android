@@ -1,5 +1,6 @@
 package org.arcmediaserver.android.ui.mobile
 
+import org.arcmediaserver.android.ui.together.roomId
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.fillMaxSize
@@ -72,7 +73,7 @@ fun MobileCard(card: MediaCard, landscape: Boolean, onClick: () -> Unit, modifie
     val card = if (changed == null || changed === card.item) card else card.copy(item = changed, progress = cardFor(changed).progress)
     val haptics = LocalHapticFeedback.current
     // A long press opens the title's menu (films, shows and episodes), as the TV's held OK.
-    val onLongClick = menu?.takeIf { card.item.kind == "movie" || card.item.kind == "series" || card.item.kind == "episode" }?.let { m ->
+    val onLongClick = menu?.takeIf { card.roomId() == null }?.takeIf { card.item.kind == "movie" || card.item.kind == "series" || card.item.kind == "episode" }?.let { m ->
         {
             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
             m.open(card.item, {}, null, inContinue, card.queueEntryId())

@@ -43,7 +43,6 @@ import androidx.tv.material3.Text
 import kotlinx.coroutines.launch
 import org.arcmediaserver.android.AppContainer
 import org.arcmediaserver.android.R
-import org.arcmediaserver.android.data.WatchCode
 import org.arcmediaserver.android.ui.components.ArcIcons
 import org.arcmediaserver.android.ui.components.Popover
 import org.arcmediaserver.android.ui.components.PopoverItem
@@ -67,12 +66,7 @@ fun RoomMenu(container: AppContainer, roomId: String, onClose: () -> Unit) {
     }
     val room = card.room
     val first = remember { FocusRequester() }
-    val body = listOfNotNull(
-        if (room.hosting) stringResource(R.string.together_youre_hosting) else stringResource(R.string.together_hosted_by, room.hostName),
-        room.participants.takeIf { it.isNotEmpty() }?.let { stringResource(R.string.together_watching_names, it.joinToString(", ")) },
-        room.invited.takeIf { it.isNotEmpty() }?.let { stringResource(R.string.together_invited_names, it.joinToString(", ")) },
-        if (failed) stringResource(R.string.together_join_failed) else null,
-    ).joinToString("\n")
+    val body = (roomLines(room) + listOfNotNull(if (failed) stringResource(R.string.together_join_failed) else null)).joinToString("\n")
     Popover(anchor = null, place = PopoverPlace.Center, onClose = onClose, title = card.item?.title ?: room.item.title, body = body) {
         PopoverItem(stringResource(if (room.joined) R.string.together_return else R.string.together_join_action), ArcIcons.Users, focus = first) {
             scope.launch { if (container.together.accept(room.id)) onClose() else failed = true }
@@ -102,27 +96,9 @@ fun JoinTogetherDialog(container: AppContainer, onClose: () -> Unit) {
 /** The code box and Join, with the web's messages when a code doesn't work. */
 @Composable
 private fun JoinWithCode(container: AppContainer, modifier: Modifier = Modifier, onJoined: () -> Unit = {}, focus: FocusRequester? = null) {
-    var code by remember { mutableStateOf("") }
-    var problem by remember { mutableStateOf<JoinProblem?>(null) }
-    var joining by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
+    val flow = rememberJoinFlow(container, onJoined)
     val keyboard = LocalSoftwareKeyboardController.current
-    val ready = WatchCode.normalize(code).length == 8
-    val join = {
-        if (ready && !joining) {
-            joining = true
-            problem = null
-            keyboard?.hide()
-            scope.launch {
-                problem = container.together.join(WatchCode.normalize(code))
-                joining = false
-                if (problem == null) {
-                    code = ""
-                    onJoined()
-                }
-            }
-        }
-    }
+    val join = { flow.join(before = { keyboard?.hide() }) }
     Column(modifier.widthIn(max = 560.dp)) {
         Text(stringResource(R.string.together_join_title), style = MaterialTheme.typography.titleLarge, color = ArcColors.Foreground)
         Spacer(Modifier.height(4.dp))
@@ -131,9 +107,9 @@ private fun JoinWithCode(container: AppContainer, modifier: Modifier = Modifier,
         Row(verticalAlignment = Alignment.CenterVertically) {
             var focused by remember { mutableStateOf(false) }
             BasicTextField(
-                value = code,
+                value = flow.code,
                 // Typed as the host reads it: letters and digits, the dash added after four.
-                onValueChange = { typed -> code = WatchCode.format(WatchCode.normalize(typed).take(8)); problem = null },
+                onValueChange = flow::type,
                 singleLine = true,
                 textStyle = MaterialTheme.typography.titleLarge.copy(color = if (focused) Color.Black else ArcColors.Foreground),
                 cursorBrush = SolidColor(if (focused) Color.Black else ArcColors.Foreground),
@@ -145,7 +121,7 @@ private fun JoinWithCode(container: AppContainer, modifier: Modifier = Modifier,
                         Modifier.clip(RoundedCornerShape(50)).background(if (focused) Color.White else Color.White.copy(alpha = 0.1f))
                             .padding(horizontal = 22.dp, vertical = 12.dp),
                     ) {
-                        if (code.isEmpty()) Text(stringResource(R.string.together_code_placeholder), style = MaterialTheme.typography.titleLarge, color = if (focused) ArcColors.SubtleOnLight else ArcColors.Subtle)
+                        if (flow.code.isEmpty()) Text(stringResource(R.string.together_code_placeholder), style = MaterialTheme.typography.titleLarge, color = if (focused) ArcColors.SubtleOnLight else ArcColors.Subtle)
                         inner()
                     }
                 },
@@ -153,23 +129,17 @@ private fun JoinWithCode(container: AppContainer, modifier: Modifier = Modifier,
             Spacer(Modifier.width(14.dp))
             Button(
                 onClick = { join() },
-                enabled = ready && !joining,
+                enabled = flow.ready && !flow.joining,
                 colors = ButtonDefaults.colors(
                     containerColor = Color.White.copy(alpha = 0.12f), contentColor = ArcColors.Foreground,
                     focusedContainerColor = Color.White, focusedContentColor = Color.Black,
                 ),
             ) { Text(stringResource(R.string.together_join_action)) }
         }
-        problem?.let { p ->
+        flow.problem?.let { p ->
             Spacer(Modifier.height(10.dp))
             Text(
-                stringResource(
-                    when (p) {
-                        JoinProblem.CodeNotFound -> R.string.together_code_not_found
-                        JoinProblem.TooManyTries -> R.string.together_too_many_tries
-                        JoinProblem.Failed -> R.string.together_join_failed
-                    },
-                ),
+                stringResource(joinProblemText(p)),
                 style = MaterialTheme.typography.bodyMedium, color = ArcColors.Foreground,
                 modifier = Modifier.fillMaxWidth(),
             )

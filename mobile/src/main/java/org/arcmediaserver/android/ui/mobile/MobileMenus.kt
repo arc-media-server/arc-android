@@ -26,6 +26,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -54,7 +55,7 @@ import org.arcmediaserver.android.ui.details.versionsOf
 import org.arcmediaserver.android.ui.theme.ArcColors
 
 /** What the phone's card sheet shows: the title's menu, then Add to Playlist… or Media Info. */
-private enum class SheetPage { Menu, Playlists, Info }
+private enum class SheetPage { Menu, Playlists, Info, Together }
 
 /**
  * Gives every card on the phone its menu (a long press, as Plex's and Google's apps) and the title
@@ -72,15 +73,27 @@ fun MobileCardMenuHost(container: AppContainer, content: @Composable () -> Unit)
     var page by remember { mutableStateOf(SheetPage.Menu) }
     var queueable by remember { mutableStateOf(false) }
     LaunchedEffect(open) { queueable = container.queues.supported() }
+    // Watch Together, when this server and profile have it (asked once per profile). A show's room
+    // is for the episode its Play would start, as on the TV.
+    val together by container.together.available.collectAsState()
+    LaunchedEffect(open) { container.together.check() }
+    var togetherFor by remember { mutableStateOf<Item?>(null) }
     LaunchedEffect(notice) {
         if (notice != null) {
             kotlinx.coroutines.delay(3_000)
             notice = null
         }
     }
-    val menu = remember(queueable) {
+    val menu = remember(queueable, together) {
         object : CardMenu {
             override val queue: ((Item, Boolean) -> Unit)? = if (queueable) actions::queue else null
+            override val watchTogether: ((Item, () -> Unit) -> Unit)? = if (!together) null else { item, _ ->
+                actions.togetherTarget(item) { target ->
+                    togetherFor = target
+                    page = SheetPage.Together
+                    open = item
+                }
+            }
             override fun current(item: Item) = container.withChanges(item)
             override fun offContinue(id: String) = container.offContinue[id] == true
             override fun addToPlaylist(item: Item, onClose: () -> Unit) {
@@ -120,11 +133,19 @@ fun MobileCardMenuHost(container: AppContainer, content: @Composable () -> Unit)
                     onRemoveContinue = if (inContinue) { -> actions.removeFromContinue(item) } else null,
                     queueMoves = actions.queueMoves(queueEntry),
                     onAddToPlaylist = { page = SheetPage.Playlists },
+                    onWatchTogether = menu.watchTogether?.let { w -> { w(item) {} } },
                 )
                 MenuEntries(entries, close)
             }
             SheetPage.Playlists -> PlaylistChoices(item, actions, onDone = close)
             SheetPage.Info -> MediaInfoList(item)
+            SheetPage.Together -> togetherFor?.let { target ->
+                InvitePage(
+                    container, org.arcmediaserver.android.ui.together.InviteTarget.NewRoom(target, target.resumeMs),
+                    onUseCode = { close(); actions.startTogetherWithCode(target) },
+                    onClose = close,
+                )
+            }
         }
     }
 }
@@ -321,6 +342,7 @@ internal fun TitleSheet(
                     onPlayVersion = if (!item.isSeries && onPlayVersion != null && versionsOf(item).size > 1) { { page = TitlePage.Version } } else null,
                     onAddToPlaylist = menu?.let { m -> { onClose(); m.addToPlaylist(item) {} } },
                     onRate = { page = TitlePage.Rating },
+                    onWatchTogether = menu?.watchTogether?.let { w -> { w(item) {} } },
                 )
                 MenuEntries(entries, onClose)
             }
