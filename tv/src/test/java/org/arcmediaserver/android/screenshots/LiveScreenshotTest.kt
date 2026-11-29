@@ -1,6 +1,5 @@
 package org.arcmediaserver.android.screenshots
 
-import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -11,35 +10,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
-import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import coil3.EventListener
-import coil3.ImageLoader
-import coil3.PlatformContext
-import coil3.network.okhttp.OkHttpNetworkFetcherFactory
-import coil3.request.ErrorResult
-import coil3.request.ImageRequest
-import coil3.request.SuccessResult
-import coil3.request.allowHardware
-import coil3.request.crossfade
 import com.github.takahirom.roborazzi.captureRoboImage
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.jsonPrimitive
-import okhttp3.HttpUrl
-import okhttp3.HttpUrl.Companion.toHttpUrl
-import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.OkHttpClient
 import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
-import org.arcmediaserver.android.AppContainer
-import org.arcmediaserver.android.ArcApplication
+import org.junit.Assume.assumeTrue
+import kotlinx.serialization.json.jsonPrimitive
 import org.arcmediaserver.android.data.ArcApi
 import org.arcmediaserver.android.data.ArcJson
-import org.arcmediaserver.android.data.ArcLog
-import org.arcmediaserver.android.data.SecretBox
-import org.arcmediaserver.android.data.SessionStore
 import org.arcmediaserver.android.ui.ArcScreens
 import org.arcmediaserver.android.ui.arcViewModel
 import org.arcmediaserver.android.ui.browse.BrowseRoute
@@ -54,15 +34,12 @@ import org.arcmediaserver.android.ui.profiles.ProfilesViewModel
 import org.arcmediaserver.android.ui.search.SearchViewModel
 import org.arcmediaserver.android.ui.theme.ArcColors
 import org.arcmediaserver.android.ui.theme.ArcTheme
-import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * The README pictures: the app's real screens (its routes and view models, the real [ArcApi] and
@@ -75,117 +52,33 @@ import java.util.concurrent.atomic.AtomicInteger
  *     (in arc-media-server) cd web && node tools/screenshots.mjs --serve
  *     ./gradlew recordRoborazziDebug --tests '*LiveScreenshotTest*'
  *
- * It writes app/screenshots/readme-*.png. ARC_SCREENSHOTS_URL picks another address (the shared
- * library's throwaway server only, never anyone's real Arc); it signs in with that server's
- * household password and picks Jordan, as the library's instructions say.
+ * It writes tv/screenshots/readme-*.png. The session is [LiveLibrary]'s.
  */
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w960dp-h540dp-land-television-xhdpi", application = LiveScreenshotTest.App::class)
+@Config(sdk = [36], qualifiers = "w960dp-h540dp-land-television-xhdpi", application = LiveApp::class)
 class LiveScreenshotTest {
     @get:Rule
     val compose = createComposeRule()
 
-    private val app get() = ApplicationProvider.getApplicationContext<App>()
-    private val url: HttpUrl = (System.getenv("ARC_SCREENSHOTS_URL") ?: "http://127.0.0.1:18299").toHttpUrl()
-    private val http = OkHttpClient.Builder().connectTimeout(2, TimeUnit.SECONDS).build()
-
-    /** The app, with its sign-in kept in plain preferences (Robolectric has no Android Keystore). */
-    class App : ArcApplication() {
-        override fun createContainer() = AppContainer(this, SessionStore(getSharedPreferences("arc", Context.MODE_PRIVATE), Plain))
-
-        /** As the app's own loader, plus [Loads]; no crossfade, and software bitmaps for the JVM. */
-        override fun newImageLoader(context: PlatformContext): ImageLoader = ImageLoader.Builder(context)
-            .components { add(OkHttpNetworkFetcherFactory(callFactory = { container.mediaClient })) }
-            .eventListener(Loads)
-            .crossfade(false)
-            .allowHardware(false)
-            .build()
-    }
-
-    private object Plain : SecretBox {
-        override fun seal(plain: String) = plain
-        override fun open(sealed: String) = sealed
-    }
-
-    /** Coil's requests: how many have started, and how many are still loading. */
-    object Loads : EventListener() {
-        val started = AtomicInteger()
-        val active = AtomicInteger()
-        val failed = AtomicInteger()
-        override fun onStart(request: ImageRequest) {
-            started.incrementAndGet()
-            active.incrementAndGet()
-        }
-        override fun onSuccess(request: ImageRequest, result: SuccessResult) {
-            active.decrementAndGet()
-        }
-        override fun onError(request: ImageRequest, result: ErrorResult) {
-            failed.incrementAndGet()
-            println("screenshots: an image failed (${result.throwable.javaClass.simpleName})")
-            active.decrementAndGet()
-        }
-        override fun onCancel(request: ImageRequest) {
-            active.decrementAndGet()
-        }
-    }
+    private val live = LiveLibrary("Arc for Android TV (screenshots)")
+    private val app get() = live.app
+    private val url get() = live.url
+    private val http get() = live.http
 
     @Before
-    fun connect() {
-        val up = runCatching {
-            http.newCall(Request.Builder().url(url.resolve("api/v1/health")!!).build()).execute().use { it.isSuccessful }
-        }.onFailure { println("screenshots: no screenshot server (${it.javaClass.simpleName})") }.getOrDefault(false)
-        assumeTrue("start the shared screenshot library's server (node tools/screenshots.mjs --serve) to take these", up)
-        val body = """{"password":"screenshots-only","device":"Arc for Android TV (screenshots)"}""".toRequestBody("application/json".toMediaType())
-        val login = http.newCall(Request.Builder().url(url.resolve("api/v1/auth/login")!!).post(body).build()).execute().use {
-            check(it.isSuccessful) { "sign-in answered ${it.code}: is this the shared screenshot library?" }
-            it.body.string()
-        }
-        // Robolectric's native graphics must start on this thread: started first by Coil's
-        // decoder thread, they abort the JVM ("Class not found: java/nio/FloatBuffer").
-        android.graphics.Bitmap.createBitmap(1, 1, android.graphics.Bitmap.Config.ARGB_8888).copyPixelsToBuffer(java.nio.ByteBuffer.allocate(4))
-        val session = app.container.session
-        session.server = url
-        session.token = ArcJson.decodeFromString(JsonObject.serializer(), login)["token"]!!.jsonPrimitive.content
-        Loads.started.set(0)
-        Loads.active.set(0)
-        Loads.failed.set(0)
-    }
+    fun connect() = live.connect()
 
-    private fun api(): ArcApi = ArcApi(url, http, token = { app.container.session.token }, log = ArcLog.Print)
+    private fun api(): ArcApi = live.api()
 
-    /** Jordan, the library's admin, as the app's profile picker does. */
-    private fun pickJordan() = runBlocking {
-        val api = api()
-        val jordan = api.authStatus().profiles.first { it.name == "Jordan" }
-        api.chooseProfile(jordan.id, null)
-    }
+    private fun pickJordan() = live.pickJordan()
 
-    /**
-     * Draws [content], waits until [ready] says its data is in and Coil has finished every picture
-     * it asked for (no time is waited for its own sake), then saves it.
-     */
+    /** Draws [content], waits for its data and pictures ([LiveLibrary.settle]), then saves it. */
     private fun shot(name: String, ready: () -> Boolean, content: @Composable () -> Unit) {
         compose.setContent {
             ArcTheme { Box(Modifier.fillMaxSize().background(ArcColors.Background)) { ArcScreens(app.container) { content() } } }
         }
-        // Robolectric runs the main thread's work (the view models' results) only when idled.
-        compose.waitUntil(60_000) {
-            compose.waitForIdle()
-            ready()
-        }
-        // Pictures start as the screen composes them, and a loaded one can bring more (a row
-        // scrolled into place): settled when nothing is loading and nothing new started since.
-        var seen = -1
-        compose.waitUntil(90_000) {
-            compose.waitForIdle()
-            val now = Loads.started.get()
-            val settled = Loads.active.get() == 0 && now == seen
-            seen = now
-            settled
-        }
-        compose.waitForIdle()
-        println("screenshots: $name drew ${Loads.started.get()} pictures, ${Loads.failed.get()} failed")
+        live.settle(compose, name, ready)
         compose.onRoot().captureRoboImage("screenshots/readme-$name.png")
     }
 
@@ -275,13 +168,7 @@ class LiveScreenshotTest {
         }
     }
 
-    /** The featured film or show of the shared library, found by its title. */
-    private fun featured(title: String, kind: String): String = runBlocking {
-        val api = api()
-        api.libraries().filter { it.kind == kind }.firstNotNullOf { lib ->
-            api.items(mapOf("library_id" to lib.id.toString(), "limit" to "200")).items.firstOrNull { it.title == title }
-        }.id
-    }
+    private fun featured(title: String, kind: String): String = live.find(title, kind)
 
     private fun details(name: String, title: String, kind: String) {
         pickJordan()
@@ -308,38 +195,10 @@ class LiveScreenshotTest {
         }
     }
 
-    /**
-     * The player, as far as Robolectric can draw it: it can't play video, so the player's real
-     * controls are drawn over the episode's still, with what the player's view model would load
-     * (Breaking Bad's episode part-way through, its season, the cast, and Arc's answer to the
-     * playback request). The timeline is the episode's running time and Arc's resume point, since
-     * the library's file is a ten-second clip.
-     */
+    /** The player's real controls over the episode's still ([LiveLibrary.playing]). */
     private fun player(name: String, tab: org.arcmediaserver.android.playback.PlayerOsd.Tab?) {
         pickJordan()
-        val state = runBlocking {
-            val api = api()
-            val showId = featured("Breaking Bad", "shows")
-            val seasons = api.seasons(showId)
-            val resumed = seasons.seasons.flatMap { it.episodes }.first { it.userData?.positionMs ?: 0 > 0 }
-            // The season list's copy of the episode (it has the numbers), the details' cast and the
-            // show's title: Arc's GET /items/{id} doesn't yet give an episode its show's title or
-            // its numbers, so the player shows the episode's title twice.
-            val show = api.item(showId)
-            val episode = resumed.copy(credits = api.item(resumed.id).credits, seriesTitle = resumed.seriesTitle ?: show.title)
-            val caps = org.arcmediaserver.android.data.PlayerCaps(listOf("mp4", "mkv"), listOf("h264", "hevc"), listOf("aac", "ac3", "eac3"), 2160)
-            val plan = api.startPlayback(episode.id, org.arcmediaserver.android.data.PlaybackRequest(caps, startMs = 0))
-            plan.sessionId?.let { runCatching { api.stopTranscode(it) } }
-            val cast = episode.credits.filter { it.role == "actor" }.ifEmpty { show.credits.filter { it.role == "actor" } }
-            val list = org.arcmediaserver.android.data.episodesAround(seasons, episode.id, episode.seasonNumber)
-            val duration = (episode.runtimeMin ?: 0) * 60_000L
-            org.arcmediaserver.android.ui.player.PlayerUiState(
-                item = episode, plan = plan, loading = false, playing = true,
-                positionMs = episode.userData?.positionMs ?: 0, durationMs = duration,
-                bufferedMs = minOf(duration, (episode.userData?.positionMs ?: 0) + 5 * 60_000L),
-                cast = cast, episodes = list.episodes, next = list.episodes.getOrNull(list.episodes.indexOfFirst { it.id == episode.id } + 1),
-            )
-        }
+        val state = live.playing("Breaking Bad")
         shot(name, ready = { true }) {
             Box(Modifier.fillMaxSize()) {
                 coil3.compose.AsyncImage(
