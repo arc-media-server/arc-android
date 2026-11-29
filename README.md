@@ -30,7 +30,7 @@ always works, and your Arc artwork fills the screen.
 
 Everything comes from your Arc server through its stable `/api/v1`, so your watch history, resume
 points and settings are the same as on every other Arc app. On a phone or tablet the same app
-opens a touch interface in Material 3 and Arc's colours: Home, Libraries, Search, title pages and
+opens a touch interface in Material 3 and Arc's colours: Home, Libraries, Watchlist, Search, title pages and
 the player, signed in with your household password or a code (a first version; see
 `docs/changes/2026-11-28-phone-interface.md` for what's still to come).
 

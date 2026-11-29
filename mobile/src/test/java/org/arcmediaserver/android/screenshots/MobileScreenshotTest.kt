@@ -133,6 +133,13 @@ class MobileScreenshotTest {
     }
 
     @Test
+    fun watchlist() = shot("phone-watchlist") {
+        MobileShellFrame(MobileTab.Watchlist, onTab = {}, profile = Fixtures.profiles[0], topBar = true, onAccount = {}) {
+            org.arcmediaserver.android.ui.mobile.MobileWatchlist(home.copy(section = Section.Watchlist, watchlist = LoadState.Ready(Fixtures.movies + Fixtures.moreMovies)), onOpen = {}, onRetry = {})
+        }
+    }
+
+    @Test
     fun library() = shot("phone-library") {
         MobileShellFrame(MobileTab.Libraries, onTab = {}, profile = Fixtures.profiles[0], topBar = false, onAccount = {}) {
             // The Library tab, sorted by Recently Added with one filter on.

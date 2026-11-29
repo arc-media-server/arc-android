@@ -61,7 +61,8 @@ for touch. Android TV and Google TV keep the TV interface, unchanged.
   only Arc's device token is stored, encrypted, as the TV stores it.
 - **Three tabs, with the profile at the top right.** Home, Libraries and Search are what Plex's
   phone app and Google's own apps put in the bottom bar. Settings sits behind the avatar, as in
-  Google's apps. The Watchlist is an entry in Libraries rather than a fourth tab. A navigation rail
+  Google's apps. The Watchlist is an entry in Libraries rather than a fourth tab (since
+  changed: it has its own tab, as on iPhone; `2026-11-29-phone-watchlist-tab.md`). A navigation rail
   replaces the bar from 600dp, as Material's guidance says.
 - **Double-tap to seek 10 seconds** is the gesture Android's players (YouTube, Plex) use. It uses
   the same 10 seconds as the TV's left and right.
