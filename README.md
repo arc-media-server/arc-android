@@ -6,14 +6,15 @@
 </p>
 
 <p align="center">
-  <strong>Arc for Android TV: your Arc library on Google TV, made for the remote.</strong>
+  <strong>Arc for Android: your Arc library on Google TV, made for the remote, and on Android phones and tablets.</strong>
 </p>
 
 <p align="center">
   <img alt="Status: alpha" src="https://img.shields.io/badge/status-alpha-0b7d72">
   <img alt="Licence: AGPL-3.0" src="https://img.shields.io/badge/licence-AGPL--3.0-7fdccd">
   <img alt="Android 8.0 and newer" src="https://img.shields.io/badge/android-8.0%2B-3DDC84?logo=android&logoColor=white">
-  <img alt="Kotlin and Compose for TV" src="https://img.shields.io/badge/kotlin-compose%20for%20TV-7F52FF?logo=kotlin&logoColor=white">
+  <img alt="Android TV, Google TV, phones and tablets" src="https://img.shields.io/badge/devices-TV%20%7C%20phone%20%7C%20tablet-3DDC84?logo=android&logoColor=white">
+  <img alt="Kotlin and Jetpack Compose" src="https://img.shields.io/badge/kotlin-Jetpack%20Compose-7F52FF?logo=kotlin&logoColor=white">
   <img alt="Media3 (ExoPlayer)" src="https://img.shields.io/badge/player-Media3-555555">
 </p>
 
