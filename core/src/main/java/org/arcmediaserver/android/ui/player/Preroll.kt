@@ -3,12 +3,8 @@ package org.arcmediaserver.android.ui.player
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.Row
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -19,40 +15,36 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
-import androidx.tv.material3.Button
-import androidx.tv.material3.ButtonDefaults
-import androidx.tv.material3.Icon
-import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.Text
 import kotlinx.coroutines.withTimeoutOrNull
 import org.arcmediaserver.android.ArcApplication
-import org.arcmediaserver.android.R
 import org.arcmediaserver.android.data.ArcLog
 import org.arcmediaserver.android.data.PrerollClip
-import org.arcmediaserver.android.ui.components.ArcIcons
 import org.arcmediaserver.android.ui.components.Spinner
-import org.arcmediaserver.android.ui.components.requestWhenReady
 
 /**
  * Pre-roll videos before a film, as Plex's cinema trailers and the web player
  * (`GET /items/{id}/preroll`, set in the web's Settings): when [enabled], the clips play one after
  * another, each with Skip, then [content] (the film's player) starts. Back leaves the player. A
  * clip that fails, or a list that doesn't come within a few seconds, is passed over: pre-rolls
- * never stand between someone and their film.
+ * never stand between someone and their film. Shared by the TV and the phone: each draws only its
+ * own [skip] button over the clip (the TV's focused at the bottom right, the phone's to tap).
  */
 @Composable
-fun PrerollGate(itemId: String, enabled: Boolean, onClose: () -> Unit, content: @Composable () -> Unit) {
+fun PrerollGate(
+    itemId: String,
+    enabled: Boolean,
+    onClose: () -> Unit,
+    skip: @Composable BoxScope.(onSkip: () -> Unit) -> Unit,
+    content: @Composable () -> Unit,
+) {
     val container = (LocalContext.current.applicationContext as ArcApplication).container
     var clips by remember { mutableStateOf<List<PrerollClip>?>(if (enabled) null else emptyList()) }
     // Kept across recreation, so a played clip isn't played again.
@@ -89,14 +81,25 @@ fun PrerollGate(itemId: String, enabled: Boolean, onClose: () -> Unit, content: 
                 if (index + 1 >= list.size) done = true else index++
             },
             onClose = onClose,
+            skip = skip,
         )
     }
 }
 
-/** One pre-roll, full screen, with Skip (focused) at the bottom right, as the web's. */
+/** Whether a player opened at [dest] gets the pre-rolls first: a film from its start, alone. */
+fun prerollFor(dest: org.arcmediaserver.android.ui.PlayerDest): Boolean =
+    dest.preroll && dest.startMs <= 0 && !dest.together && dest.download == null
+
+/** One pre-roll, full screen, with the interface's Skip over it. */
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
-private fun PrerollClipPlayer(clip: PrerollClip, onDone: () -> Unit, onSkip: () -> Unit, onClose: () -> Unit) {
+private fun PrerollClipPlayer(
+    clip: PrerollClip,
+    onDone: () -> Unit,
+    onSkip: () -> Unit,
+    onClose: () -> Unit,
+    skip: @Composable BoxScope.(onSkip: () -> Unit) -> Unit,
+) {
     val context = LocalContext.current
     val container = (context.applicationContext as ArcApplication).container
     // The end, a failure and Skip can each move on: only the first counts.
@@ -127,7 +130,6 @@ private fun PrerollClipPlayer(clip: PrerollClip, onDone: () -> Unit, onSkip: () 
         }
     }
     BackHandler(onBack = onClose)
-    val skip = remember { FocusRequester() }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         AndroidView(
             factory = { ctx ->
@@ -144,22 +146,8 @@ private fun PrerollClipPlayer(clip: PrerollClip, onDone: () -> Unit, onSkip: () 
             onRelease = { it.player = null },
             modifier = Modifier.fillMaxSize(),
         )
-        Button(
-            onClick = { finish(onSkip) },
-            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 48.dp, bottom = 48.dp).focusRequester(skip),
-            colors = ButtonDefaults.colors(
-                containerColor = Color.Black.copy(alpha = 0.55f), contentColor = Color.White,
-                focusedContainerColor = Color.White, focusedContentColor = Color.Black,
-            ),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.player_skip_preroll), style = MaterialTheme.typography.labelLarge)
-                Spacer(Modifier.width(8.dp))
-                Icon(ArcIcons.SkipForward, contentDescription = null, modifier = Modifier.size(16.dp))
-            }
-        }
+        skip { finish(onSkip) }
     }
-    LaunchedEffect(clip) { skip.requestWhenReady() }
 }
 
 /** How long the pre-roll list may take before the film plays without it. */

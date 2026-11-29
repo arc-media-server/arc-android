@@ -113,7 +113,7 @@ fun MobilePlayerRoute(
     val container = (context.applicationContext as ArcApplication).container
     val vm: PlayerViewModel = viewModel(factory = viewModelFactory { initializer { PlayerViewModel(container, context.applicationContext, itemId, startMs, entryId, carryOn, fileId, together, downloadKey = download) } })
     val state by vm.state.collectAsStateWithLifecycle()
-    FullScreenLandscape()
+    // Sideways and full screen: the navigation host does it, around the pre-rolls too.
     // Leaving the app while it plays carries on in a small window; closing that window (or leaving
     // while paused) stops the app, which pauses, as before.
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { if (state.room != null) onClose() else vm.pause() }
@@ -238,7 +238,7 @@ fun MobilePlayerRoute(
 
 /** Sideways and full screen while the player is open; the phone's own orientation and bars after. */
 @Composable
-private fun FullScreenLandscape() {
+internal fun FullScreenLandscape() {
     val activity = LocalContext.current.findActivity() ?: return
     DisposableEffect(activity) {
         val before = activity.requestedOrientation

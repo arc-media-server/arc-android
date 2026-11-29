@@ -152,6 +152,7 @@ fun MobileSettingsScreen(
                     item { Toggle(stringResource(R.string.settings_auto_skip), prefs.autoSkip) { onChange(prefs, prefs.copy(autoSkip = it), buildJsonObject { put("auto_skip", it) }) } }
                     item { Toggle(stringResource(R.string.settings_hide_spoilers), prefs.hideSpoilers) { onChange(prefs, prefs.copy(hideSpoilers = it), buildJsonObject { put("hide_spoilers", it) }) } }
                     item { Toggle(stringResource(R.string.settings_show_missing), prefs.showMissingEpisodes) { onChange(prefs, prefs.copy(showMissingEpisodes = it), buildJsonObject { put("show_missing_episodes", it) }) } }
+                    item { Toggle(stringResource(R.string.settings_theme_music), prefs.themeMusic) { onChange(prefs, prefs.copy(themeMusic = it), buildJsonObject { put("theme_music", it) }) } }
                     item { Text(stringResource(R.string.settings_profile_note), style = MaterialTheme.typography.bodySmall, color = ArcColors.Muted, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
                 }
             }
