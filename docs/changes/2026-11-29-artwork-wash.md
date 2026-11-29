@@ -43,6 +43,12 @@ The owner asked for Android to match the Apple app's backgrounds.
 - Not tried on a real TV or phone, or against a real Arc (the palette call was already covered by
   `ArcApiTest`).
 
+## README pictures
+
+Retaken from the shared screenshot library (arc-media-server's `web/tools/screenshots.mjs --serve`,
+a throwaway local Arc; `LiveScreenshotTest` and `MobileLiveScreenshotTest`), now drawn on the
+grey blend as the app is, with the phone's title pages waiting for their artwork's colours.
+
 ## Logging
 
 A palette that fails to load logs at debug (the error's type only); the page keeps the grey.

@@ -76,7 +76,7 @@ class LiveScreenshotTest {
     /** Draws [content], waits for its data and pictures ([LiveLibrary.settle]), then saves it. */
     private fun shot(name: String, ready: () -> Boolean, content: @Composable () -> Unit) {
         compose.setContent {
-            ArcTheme { Box(Modifier.fillMaxSize().background(ArcColors.Background)) { ArcScreens(app.container) { content() } } }
+            ArcTheme { Box(Modifier.fillMaxSize()) { org.arcmediaserver.android.ui.theme.PageWash(); ArcScreens(app.container) { content() } } }
         }
         live.settle(compose, name, ready)
         compose.onRoot().captureRoboImage("screenshots/readme-$name.png")
