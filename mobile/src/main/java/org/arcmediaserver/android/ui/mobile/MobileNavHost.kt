@@ -74,7 +74,7 @@ fun MobileNavHost() {
                     onPlay = { item, start, entry -> nav.navigate(PlayerDest(item.id, start, entryId = entry)) },
                     onPerson = { id -> nav.navigate(PersonDest(id)) },
                     onAccount = { nav.navigate(MobileSettingsDest) },
-                    onDownloads = { nav.navigate(DownloadsDest) },
+                    onPlayDownload = { d -> nav.navigate(d.playerDest()) },
                     onOpenCollection = { id -> nav.navigate(CollectionDest(id)) },
                     onOpenPlaylist = { id -> nav.navigate(PlaylistDest(id)) },
                 )

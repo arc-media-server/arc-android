@@ -75,11 +75,15 @@ import org.arcmediaserver.android.ui.search.SearchUiState
 import org.arcmediaserver.android.ui.search.SearchViewModel
 import org.arcmediaserver.android.ui.theme.ArcColors
 
-/** The phone's tabs, as Android's bottom navigation (a navigation rail on a tablet). */
-enum class MobileTab { Home, Libraries, Search }
+/**
+ * The phone's tabs, as Android's bottom navigation (a navigation rail on a tablet). The same tabs,
+ * in the same order, as Arc for iPhone and iPad.
+ */
+enum class MobileTab { Home, Libraries, Watchlist, Downloads, Search }
 
 /**
- * Home, Libraries and Search under one bar, with the profile at the top right (Switch Profile,
+ * Home, Libraries, Watchlist, Downloads (when this profile may download, or has downloads here)
+ * and Search under one bar, with the profile at the top right (Switch Profile,
  * Settings, Sign Out), as Google's own apps put the account. Each tab keeps its place while a
  * title's page or the player is on top, and Back from a library returns to the list.
  */
@@ -91,24 +95,27 @@ fun MobileShell(
     onAccount: () -> Unit,
     onOpenCollection: (String) -> Unit = {},
     onOpenPlaylist: (String) -> Unit = {},
-    onDownloads: () -> Unit = {},
+    onPlayDownload: (org.arcmediaserver.android.downloads.LocalDownload) -> Unit = {},
 ) {
     val browse = arcViewModel { BrowseViewModel(it) }
-    // Downloads is in the top bar when this profile may download or has downloads.
+    // The Downloads tab shows when this profile may download or has downloads, as on iPhone.
     val downloads = (androidx.compose.ui.platform.LocalContext.current.applicationContext as org.arcmediaserver.android.ArcApplication).container.downloads
     val access by downloads.access.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { downloads.checkAccess() }
     val hasDownloads = rememberMyDownloads().isNotEmpty()
     val search = arcViewModel { SearchViewModel(it) }
     val state by browse.state.collectAsStateWithLifecycle()
-    var tab by rememberSaveable { mutableStateOf(MobileTab.Home) }
-    // The library open in the Libraries tab (null the list, -2 the Watchlist, -3 Playlists).
+    var chosenTab by rememberSaveable { mutableStateOf(MobileTab.Home) }
+    val showDownloads = access?.any == true || hasDownloads
+    // Downloads going away (no longer allowed, all deleted) leaves its tab for Home.
+    val tab = if (chosenTab == MobileTab.Downloads && !showDownloads) MobileTab.Home else chosenTab
+    // The library open in the Libraries tab (null the list, -3 Playlists).
     var library by rememberSaveable { mutableStateOf<Long?>(null) }
     LaunchedEffect(tab, library) {
         browse.show(
             when {
+                tab == MobileTab.Watchlist -> Section.Watchlist
                 tab != MobileTab.Libraries -> Section.Home
-                library == WATCHLIST -> Section.Watchlist
                 library == PLAYLISTS -> Section.Playlists
                 library != null -> Section.Library(library!!)
                 else -> Section.Home
@@ -116,7 +123,7 @@ fun MobileShell(
         )
     }
     BackHandler(enabled = tab == MobileTab.Libraries && library != null) { library = null }
-    BackHandler(enabled = tab != MobileTab.Home && !(tab == MobileTab.Libraries && library != null)) { tab = MobileTab.Home }
+    BackHandler(enabled = tab != MobileTab.Home && !(tab == MobileTab.Libraries && library != null)) { chosenTab = MobileTab.Home }
     // Watch Together: a room's card opens its choices; Home's button joins with a code.
     val container = (androidx.compose.ui.platform.LocalContext.current.applicationContext as org.arcmediaserver.android.ArcApplication).container
     var roomSheet by rememberSaveable { mutableStateOf<String?>(null) }
@@ -135,18 +142,17 @@ fun MobileShell(
     val profile = (state.frame as? LoadState.Ready)?.value?.profile
     MobileShellFrame(
         tab = tab,
-        onTab = { t -> if (tab == t && t == MobileTab.Libraries) library = null; tab = t },
+        onTab = { t -> if (tab == t && t == MobileTab.Libraries) library = null; chosenTab = t },
         profile = profile,
         topBar = !(tab == MobileTab.Libraries && library != null),
         onAccount = onAccount,
-        onDownloads = onDownloads.takeIf { access?.any == true || hasDownloads },
+        downloads = showDownloads,
         onJoinTogether = if (state.together) { { joining = true } } else null,
     ) {
         when (tab) {
             MobileTab.Home -> MobileHomeContent(state, onCard = openCard, onRetry = browse::load, onRetryRow = browse::retryRow)
             MobileTab.Libraries -> when (val id = library) {
-                null -> LibrariesList(state, onOpen = { library = it.id }, onWatchlist = { library = WATCHLIST }, onPlaylists = { library = PLAYLISTS }, onRetry = browse::load)
-                WATCHLIST -> MobileWatchlist(state, onBack = { library = null }, onOpen = onOpen, onRetry = browse::loadWatchlist)
+                null -> LibrariesList(state, onOpen = { library = it.id }, onPlaylists = { library = PLAYLISTS }, onRetry = browse::load)
                 PLAYLISTS -> MobilePlaylists(state.playlists, onBack = { library = null }, onOpen = { onOpenPlaylist(it.id) }, onRetry = browse::loadPlaylists)
                 else -> MobileLibrary(
                     state,
@@ -164,6 +170,8 @@ fun MobileShell(
                     ),
                 )
             }
+            MobileTab.Watchlist -> MobileWatchlist(state, onOpen = onOpen, onRetry = browse::loadWatchlist)
+            MobileTab.Downloads -> MobileDownloadsRoute(onBack = null, onPlay = onPlayDownload)
             MobileTab.Search -> {
                 val s by search.state.collectAsStateWithLifecycle()
                 MobileSearch(s, onType = search::type, onCard = openCard, onPerson = onPerson)
@@ -183,16 +191,18 @@ fun MobileShellFrame(
     profile: org.arcmediaserver.android.data.Profile?,
     topBar: Boolean,
     onAccount: () -> Unit,
-    onDownloads: (() -> Unit)? = null,
+    /** Whether the Downloads tab shows. */
+    downloads: Boolean = false,
     /** Join Watch Together with a code, when this server and profile have it. */
     onJoinTogether: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     val wide = LocalConfiguration.current.screenWidthDp >= 600
+    val tabs = MobileTab.entries.filter { it != MobileTab.Downloads || downloads }
     Row(Modifier.fillMaxSize()) {
         if (wide) {
             NavigationRail(containerColor = ArcColors.Background, header = { Spacer(Modifier.height(8.dp)) }) {
-                MobileTab.entries.forEach { t ->
+                tabs.forEach { t ->
                     NavigationRailItem(selected = tab == t, onClick = { onTab(t) }, icon = { Icon(t.icon(), null) }, label = { Text(t.label()) })
                 }
             }
@@ -200,10 +210,10 @@ fun MobileShellFrame(
         Scaffold(
             modifier = Modifier.weight(1f),
             containerColor = ArcColors.Background,
-            topBar = { if (topBar) ShellTopBar(profile, onAccount, onDownloads, onJoinTogether) },
+            topBar = { if (topBar) ShellTopBar(profile, onAccount, onJoinTogether) },
             bottomBar = {
                 if (!wide) NavigationBar(containerColor = ArcColors.Surface) {
-                    MobileTab.entries.forEach { t ->
+                    tabs.forEach { t ->
                         NavigationBarItem(selected = tab == t, onClick = { onTab(t) }, icon = { Icon(t.icon(), null) }, label = { Text(t.label()) })
                     }
                 }
@@ -214,7 +224,6 @@ fun MobileShellFrame(
     }
 }
 
-private const val WATCHLIST = -2L
 private const val PLAYLISTS = -3L
 
 @Composable
@@ -222,6 +231,8 @@ private fun MobileTab.label(): String = stringResource(
     when (this) {
         MobileTab.Home -> R.string.nav_home
         MobileTab.Libraries -> R.string.mobile_tab_libraries
+        MobileTab.Watchlist -> R.string.row_watchlist
+        MobileTab.Downloads -> R.string.downloads_title
         MobileTab.Search -> R.string.nav_search
     },
 )
@@ -229,17 +240,18 @@ private fun MobileTab.label(): String = stringResource(
 private fun MobileTab.icon(): ImageVector = when (this) {
     MobileTab.Home -> ArcIcons.Home
     MobileTab.Libraries -> ArcIcons.Clapperboard
+    MobileTab.Watchlist -> ArcIcons.Bookmark
+    MobileTab.Downloads -> ArcIcons.Download
     MobileTab.Search -> ArcIcons.Search
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ShellTopBar(profile: org.arcmediaserver.android.data.Profile?, onAccount: () -> Unit, onDownloads: (() -> Unit)?, onJoinTogether: (() -> Unit)?) {
+private fun ShellTopBar(profile: org.arcmediaserver.android.data.Profile?, onAccount: () -> Unit, onJoinTogether: (() -> Unit)?) {
     TopAppBar(
         title = { Image(painterResource(R.drawable.arc_logo), contentDescription = stringResource(R.string.app_name), modifier = Modifier.height(24.dp).aspectRatio(136.02f / 36.2f)) },
         actions = {
             if (onJoinTogether != null) IconButton(onClick = onJoinTogether) { Icon(ArcIcons.Users, contentDescription = stringResource(R.string.together_join_title)) }
-            if (onDownloads != null) IconButton(onClick = onDownloads) { Icon(ArcIcons.Download, contentDescription = stringResource(R.string.downloads_title)) }
             IconButton(onClick = onAccount) {
                 if (profile != null) Avatar(profile, 32.dp) else Icon(ArcIcons.Settings, contentDescription = stringResource(R.string.nav_settings))
             }
@@ -298,9 +310,9 @@ fun MobileHomeContent(state: BrowseUiState, onCard: (MediaCard) -> Unit, onRetry
     }
 }
 
-/** The profile's libraries in Arc's order, then the Watchlist and Playlists (the TV's sidebar). */
+/** The profile's libraries in Arc's order, then Playlists. (The Watchlist has its own tab.) */
 @Composable
-internal fun LibrariesList(state: BrowseUiState, onOpen: (Library) -> Unit, onWatchlist: () -> Unit, onPlaylists: () -> Unit, onRetry: () -> Unit) {
+internal fun LibrariesList(state: BrowseUiState, onOpen: (Library) -> Unit, onPlaylists: () -> Unit, onRetry: () -> Unit) {
     when (val f = state.frame) {
         LoadState.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         is LoadState.Failed -> MobileError(f.error, onRetry)
@@ -311,14 +323,6 @@ internal fun LibrariesList(state: BrowseUiState, onOpen: (Library) -> Unit, onWa
                     leadingContent = { Icon(libraryIcon(lib), contentDescription = null) },
                     colors = ListItemDefaults.colors(containerColor = ArcColors.Background),
                     modifier = Modifier.clickable { onOpen(lib) },
-                )
-            }
-            item {
-                ListItem(
-                    headlineContent = { Text(stringResource(R.string.row_watchlist)) },
-                    leadingContent = { Icon(ArcIcons.Bookmark, contentDescription = null) },
-                    colors = ListItemDefaults.colors(containerColor = ArcColors.Background),
-                    modifier = Modifier.clickable(onClick = onWatchlist),
                 )
             }
             item {
@@ -339,11 +343,10 @@ private fun libraryIcon(lib: Library): ImageVector = when (lib.kind) {
     else -> ArcIcons.Folder
 }
 
-/** The profile's Watchlist, newest first, as a poster grid. */
+/** The Watchlist tab: the profile's Watchlist, newest first, as a poster grid. */
 @Composable
-private fun MobileWatchlist(state: BrowseUiState, onBack: () -> Unit, onOpen: (Item) -> Unit, onRetry: () -> Unit) {
+internal fun MobileWatchlist(state: BrowseUiState, onOpen: (Item) -> Unit, onRetry: () -> Unit) {
     Column(Modifier.fillMaxSize()) {
-        PageTopBar(stringResource(R.string.row_watchlist), onBack)
         when (val w = state.watchlist) {
             LoadState.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             is LoadState.Failed -> MobileError(w.error, onRetry)
@@ -353,7 +356,7 @@ private fun MobileWatchlist(state: BrowseUiState, onBack: () -> Unit, onOpen: (I
                 val margin = pageMargin()
                 LazyVerticalGrid(
                     columns = GridCells.Adaptive(104.dp),
-                    contentPadding = PaddingValues(start = margin, end = margin, bottom = 24.dp),
+                    contentPadding = PaddingValues(start = margin, end = margin, top = 8.dp, bottom = 24.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {

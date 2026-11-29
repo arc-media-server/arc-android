@@ -18,6 +18,8 @@ download (arc-media-server#547). Screenshots: [`2026-11-28-phone-downloads/`](20
     (`allow_downloads`).
 - **Downloads screen.** It is reached from a download icon in Home's top bar, and from **Go to
   Downloads** on the "can't connect" screen when something is downloaded.
+  (Since changed: the top bar's icon became a Downloads tab;
+  `2026-11-29-phone-watchlist-downloads-tabs.md`.)
   - It lists this profile's downloads on this server, newest first. Each row shows its state:
     - waiting;
     - Arc preparing it, with a percentage when Arc reports one;

@@ -133,6 +133,13 @@ class MobileScreenshotTest {
     }
 
     @Test
+    fun watchlist() = shot("phone-watchlist") {
+        MobileShellFrame(MobileTab.Watchlist, onTab = {}, profile = Fixtures.profiles[0], topBar = true, onAccount = {}) {
+            org.arcmediaserver.android.ui.mobile.MobileWatchlist(home.copy(section = Section.Watchlist, watchlist = LoadState.Ready(Fixtures.movies + Fixtures.moreMovies)), onOpen = {}, onRetry = {})
+        }
+    }
+
+    @Test
     fun library() = shot("phone-library") {
         MobileShellFrame(MobileTab.Libraries, onTab = {}, profile = Fixtures.profiles[0], topBar = false, onAccount = {}) {
             // The Library tab, sorted by Recently Added with one filter on.
@@ -364,6 +371,16 @@ class MobileScreenshotTest {
             downloadList.map { d -> d to byId.getValue(d.itemId).copy(userData = org.arcmediaserver.android.data.UserData(positionMs = d.positionMs)) },
             free = 23_400_000_000, actions = noActions, onBack = {},
         )
+    }
+
+    @Test
+    fun downloadsTab() = shot("phone-downloads-tab") {
+        MobileShellFrame(MobileTab.Downloads, onTab = {}, profile = Fixtures.profiles[0], topBar = true, onAccount = {}, downloads = true) {
+            org.arcmediaserver.android.ui.mobile.MobileDownloadsScreen(
+                downloadList.map { d -> d to byId.getValue(d.itemId).copy(userData = org.arcmediaserver.android.data.UserData(positionMs = d.positionMs)) },
+                free = 23_400_000_000, actions = noActions, onBack = null,
+            )
+        }
     }
 
     @Test
@@ -619,7 +636,7 @@ class MobileScreenshotTest {
             org.arcmediaserver.android.data.cardFor(item, key = "room:r$i").copy(sub = if (i == 0) "You're hosting" else "Hosted by Sam", progress = null)
         }
         val row = org.arcmediaserver.android.ui.browse.HomeRowState(org.arcmediaserver.android.data.WatchTogetherRow, LoadState.Ready(rooms))
-        MobileShellFrame(MobileTab.Home, onTab = {}, profile = Fixtures.profiles[0], topBar = true, onAccount = {}, onJoinTogether = {}, onDownloads = {}) {
+        MobileShellFrame(MobileTab.Home, onTab = {}, profile = Fixtures.profiles[0], topBar = true, onAccount = {}, onJoinTogether = {}, downloads = true) {
             MobileHomeContent(home.copy(rows = listOf(row) + Fixtures.homeRows, together = true), onCard = {}, onRetry = {}, onRetryRow = {})
         }
     }

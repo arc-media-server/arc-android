@@ -91,6 +91,8 @@ class MobileLiveScreenshotTest {
     @Test
     fun library() {
         val movies = runBlocking { live.api().libraries().first { it.kind == "movies" }.id }
+        // The tabs as Home shows them: Downloads only when this profile may download.
+        val downloads = runBlocking { app.container.downloads.checkAccess()?.any == true }
         var vm: BrowseViewModel? = null
         shot("library", ready = { vm?.state?.value?.let { it.section == Section.Library(movies) && it.library is LoadState.Ready && it.libraryTab == LibraryTab.Titles } == true }) {
             val model = arcViewModel { BrowseViewModel(it) }
@@ -103,7 +105,7 @@ class MobileLiveScreenshotTest {
             }
             val state by model.state.collectAsState()
             val profile = (state.frame as? LoadState.Ready)?.value?.profile
-            MobileShellFrame(MobileTab.Libraries, onTab = {}, profile = profile, topBar = false, onAccount = {}) {
+            MobileShellFrame(MobileTab.Libraries, onTab = {}, profile = profile, topBar = false, onAccount = {}, downloads = downloads) {
                 if (state.section == Section.Library(movies)) {
                     MobileLibrary(
                         state,
