@@ -1,5 +1,6 @@
 package org.arcmediaserver.android.screenshots
 
+import org.arcmediaserver.android.ui.mobile.PhonePrerollSkip
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -617,6 +618,15 @@ class MobileScreenshotTest {
                 room = room, lobby = lobby, ended = null, code = code, serverNow = { 0L },
                 onStart = {}, onLeave = {}, onNewCode = {}, onInvite = {}, onCancel = {},
             )
+        }
+    }
+
+    /** A pre-roll (the video itself doesn't draw here) with the phone's Skip. */
+    @Test
+    @Config(qualifiers = "w891dp-h411dp-land-xxhdpi")
+    fun preroll() = shot("phone-player-preroll") {
+        Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.DarkGray)) {
+            PhonePrerollSkip(onSkip = {})
         }
     }
 

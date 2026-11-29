@@ -100,6 +100,13 @@ fun MobileDetailsRoute(
     val state by vm.state.collectAsStateWithLifecycle()
     val canShuffle by vm.canShuffle.collectAsStateWithLifecycle()
     val problem by vm.problem.collectAsStateWithLifecycle()
+    // Theme Music: the film's or show's tune, quietly, once per visit (the profile can turn it off),
+    // as the TV's and the web's.
+    val themeOn by container.themeMusic.collectAsStateWithLifecycle()
+    org.arcmediaserver.android.ui.details.ThemeMusicEffect(
+        itemId,
+        org.arcmediaserver.android.ui.details.ThemeTune.urlFor((state as? org.arcmediaserver.android.ui.components.LoadState.Ready)?.value?.item, themeOn),
+    )
     // Coming back from the player: show the new resume point and watched state.
     var resumed by remember { mutableStateOf(false) }
     LifecycleResumeEffect(Unit) {

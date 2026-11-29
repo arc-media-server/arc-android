@@ -1,5 +1,6 @@
 package org.arcmediaserver.android.ui
 
+import org.arcmediaserver.android.ui.player.TvPrerollSkip
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -104,8 +105,9 @@ fun ArcNavHost() {
                 // never when resuming, in Watch Together or playing on to the next title.
                 org.arcmediaserver.android.ui.player.PrerollGate(
                     itemId = dest.itemId,
-                    enabled = dest.preroll && dest.startMs <= 0 && !dest.together,
+                    enabled = org.arcmediaserver.android.ui.player.prerollFor(dest),
                     onClose = { nav.popBackStack() },
+                    skip = { onSkip -> TvPrerollSkip(onSkip) },
                 ) {
                 PlayerRoute(
                     dest.itemId,

@@ -123,6 +123,17 @@ fun MobileNavHost() {
             }
             composable<PlayerDest> { entry ->
                 val dest = entry.toRoute<PlayerDest>()
+                // Sideways and full screen from the first pre-roll to the film's end, so the
+                // screen doesn't turn between them.
+                FullScreenLandscape()
+                // As the TV and the web player: pre-rolls only before a film started from the
+                // beginning, never when resuming, in Watch Together, playing on or offline.
+                org.arcmediaserver.android.ui.player.PrerollGate(
+                    itemId = dest.itemId,
+                    enabled = org.arcmediaserver.android.ui.player.prerollFor(dest),
+                    onClose = { nav.popBackStack() },
+                    skip = { onSkip -> PhonePrerollSkip(onSkip) },
+                ) {
                 MobilePlayerRoute(
                     dest.itemId,
                     dest.startMs,
@@ -137,6 +148,7 @@ fun MobileNavHost() {
                         nav.navigate(PlayerDest(next.id, next.resumeMs, entryId = e, carryOn = e == null, preroll = false)) { popUpTo<PlayerDest> { inclusive = true } }
                     },
                 )
+                }
             }
         }
     } }
