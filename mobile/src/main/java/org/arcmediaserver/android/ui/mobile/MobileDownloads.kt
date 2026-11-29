@@ -101,7 +101,7 @@ fun LocalDownload.item(downloads: Downloads): Item = asItem { role ->
 }
 
 @Composable
-fun MobileDownloadsRoute(onBack: () -> Unit, onPlay: (LocalDownload) -> Unit) {
+fun MobileDownloadsRoute(onBack: (() -> Unit)?, onPlay: (LocalDownload) -> Unit) {
     val container = (LocalContext.current.applicationContext as ArcApplication).container
     val mine = rememberMyDownloads()
     val free = remember(mine.size, mine.count { it.state == DownloadState.Available }) { container.downloads.store.root.let { it.mkdirs(); it.usableSpace } }
@@ -120,13 +120,17 @@ fun MobileDownloadsRoute(onBack: () -> Unit, onPlay: (LocalDownload) -> Unit) {
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MobileDownloadsScreen(list: List<Pair<LocalDownload, Item>>, free: Long, actions: DownloadActions, onBack: () -> Unit) {
+fun MobileDownloadsScreen(list: List<Pair<LocalDownload, Item>>, free: Long, actions: DownloadActions, onBack: (() -> Unit)?) {
     val context = LocalContext.current
     var menu by remember { mutableStateOf<LocalDownload?>(null) }
     Scaffold(
         containerColor = ArcColors.Background,
+        // Inside the tabs, their frame already keeps clear of the system bars.
+        contentWindowInsets = if (onBack == null) androidx.compose.foundation.layout.WindowInsets(0) else androidx.compose.material3.ScaffoldDefaults.contentWindowInsets,
+        // As a page (from "can't connect", or Go to Downloads) it has its own bar; as the
+        // Downloads tab it sits under the tabs' bar.
         topBar = {
-            TopAppBar(
+            if (onBack != null) TopAppBar(
                 title = { Text(stringResource(R.string.downloads_title)) },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(ArcIcons.ArrowLeft, contentDescription = stringResource(R.string.mobile_back)) } },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = ArcColors.Background),
