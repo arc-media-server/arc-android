@@ -79,7 +79,8 @@ class ScreenshotTest {
                 LocalInspectionMode provides true,
                 LocalAsyncImagePreviewHandler provides AsyncImagePreviewHandler { request -> Fixtures.image(request) },
             ) {
-                ArcTheme { Box(Modifier.fillMaxSize().background(org.arcmediaserver.android.ui.theme.ArcColors.Background)) { content() } }
+                // The app's root: Arc's grey blend behind every page (MainActivity).
+                ArcTheme { Box(Modifier.fillMaxSize()) { org.arcmediaserver.android.ui.theme.PageWash(); content() } }
             }
         }
         compose.waitForIdle()
@@ -610,6 +611,19 @@ class ScreenshotTest {
             Details(Fixtures.show, Fixtures.seasons, next = Fixtures.seasons[0].episodes[2], initialSeason = 0),
             onPlay = { _: Item, _: Long -> },
             onOpen = {},
+        )
+    }
+
+    @Test
+    fun showWash() = shot("show-episodes-wash", keys = listOf(androidx.compose.ui.input.key.Key.DirectionDown, androidx.compose.ui.input.key.Key.DirectionDown)) {
+        // Down into the episodes: the artwork dims and the page keeps its colours (the Apple app's wash).
+        DetailsScreen(
+            Details(Fixtures.show, Fixtures.seasons, next = Fixtures.seasons[0].episodes[2], initialSeason = 0),
+            onPlay = { _: Item, _: Long -> },
+            onOpen = {},
+            wash = org.arcmediaserver.android.ui.theme.ArtworkWash.colors(
+                org.arcmediaserver.android.data.ArtworkPalette(true, org.arcmediaserver.android.data.PaletteColors("#a0522d", "#2f5d8a", "#5a3a1e", "#1c3350")),
+            ),
         )
     }
 

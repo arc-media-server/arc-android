@@ -47,6 +47,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
@@ -199,9 +200,11 @@ fun MobileShellFrame(
 ) {
     val wide = LocalConfiguration.current.screenWidthDp >= 600
     val tabs = MobileTab.entries.filter { it != MobileTab.Downloads || downloads }
+    // Arc's soft grey blend behind the tabs, as the Apple app's pages.
+    Box(Modifier.fillMaxSize()) { org.arcmediaserver.android.ui.theme.PageWash() }
     Row(Modifier.fillMaxSize()) {
         if (wide) {
-            NavigationRail(containerColor = ArcColors.Background, header = { Spacer(Modifier.height(8.dp)) }) {
+            NavigationRail(containerColor = Color.Transparent, header = { Spacer(Modifier.height(8.dp)) }) {
                 tabs.forEach { t ->
                     NavigationRailItem(selected = tab == t, onClick = { onTab(t) }, icon = { Icon(t.icon(), null) }, label = { Text(t.label()) })
                 }
@@ -209,7 +212,7 @@ fun MobileShellFrame(
         }
         Scaffold(
             modifier = Modifier.weight(1f),
-            containerColor = ArcColors.Background,
+            containerColor = Color.Transparent,
             topBar = { if (topBar) ShellTopBar(profile, onAccount, onJoinTogether) },
             bottomBar = {
                 if (!wide) NavigationBar(containerColor = ArcColors.Surface) {
@@ -256,7 +259,7 @@ private fun ShellTopBar(profile: org.arcmediaserver.android.data.Profile?, onAcc
                 if (profile != null) Avatar(profile, 32.dp) else Icon(ArcIcons.Settings, contentDescription = stringResource(R.string.nav_settings))
             }
         },
-        colors = TopAppBarDefaults.topAppBarColors(containerColor = ArcColors.Background),
+        colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
     )
 }
 

@@ -117,7 +117,7 @@ internal fun PageTopBar(title: String, onBack: () -> Unit, actions: @Composable 
         title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         navigationIcon = { IconButton(onClick = onBack) { Icon(ArcIcons.ArrowLeft, contentDescription = stringResource(R.string.mobile_back)) } },
         actions = { actions() },
-        colors = TopAppBarDefaults.topAppBarColors(containerColor = ArcColors.Background),
+        colors = TopAppBarDefaults.topAppBarColors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
         windowInsets = WindowInsets(0),
     )
 }
@@ -158,7 +158,7 @@ fun MobileLibrary(state: BrowseUiState, on: LibraryCallbacks) {
                 if (tabs.size > 1) {
                     PrimaryScrollableTabRow(
                         selectedTabIndex = tabs.indexOf(tab),
-                        containerColor = ArcColors.Background,
+                        containerColor = androidx.compose.ui.graphics.Color.Transparent,
                         contentColor = ArcColors.Foreground,
                         edgePadding = pageMargin() - 16.dp,
                         divider = { HorizontalDivider(color = ArcColors.Surface3) },

@@ -19,6 +19,11 @@ import androidx.tv.material3.darkColorScheme
  */
 object ArcColors {
     val Background = Color(0xFF0B0B10)
+    /**
+     * The pages' soft grey blend (top left, top right, bottom left, bottom right; [PageWash]), the
+     * Apple app's: every page's background, and a title's until its artwork's colours arrive.
+     */
+    val Wash = listOf(Color(0xFF25282D), Color(0xFF222429), Color(0xFF1B1B1D), Color(0xFF1E1F1E))
     val Surface = Color(0xFF15151C)
     val Surface2 = Color(0xFF1F1F28)
     val Surface3 = Color(0xFF2A2A35)

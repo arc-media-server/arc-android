@@ -114,6 +114,27 @@ class DetailsViewModel(private val container: AppContainer, private val itemId: 
     val state: StateFlow<LoadState<Details>> = _state
 
 
+    private val _wash = MutableStateFlow<List<androidx.compose.ui.graphics.Color>?>(null)
+    /** The page's colours from the title's artwork (the Apple app's wash); null until they come, or with none. */
+    val wash: StateFlow<List<androidx.compose.ui.graphics.Color>?> = _wash
+    private var washFor: String? = null
+
+    /** Reads the artwork's colours once per title (an episode shown with its show's backdrop: the show's). */
+    private fun loadWash(api: org.arcmediaserver.android.data.ArcApi, item: Item) {
+        val id = org.arcmediaserver.android.ui.browse.paletteIdOf(item)
+        if (washFor == id) return
+        washFor = id
+        viewModelScope.launch {
+            try {
+                _wash.value = org.arcmediaserver.android.ui.theme.ArtworkWash.colors(api.artworkPalette(id))
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                // The grey wash stays: nothing the viewer needs to know.
+                ArcLog.Android.debug("artwork palette failed: ${e.javaClass.simpleName}")
+            }
+        }
+    }
+
     private val _problem = MutableStateFlow<ActionProblem?>(null)
     /** The last action that failed and was undone, until the screen has said so. */
     val problem: StateFlow<ActionProblem?> = _problem
@@ -240,6 +261,7 @@ class DetailsViewModel(private val container: AppContainer, private val itemId: 
         viewModelScope.launch {
             _state.value = try {
                 val item = api.item(itemId)
+                loadWash(api, item)
                 if (item.isSeries) {
                     // Show Missing Episodes is the profile's setting (Settings), for every show.
                     val showMissing = container.showMissingEpisodes.value
