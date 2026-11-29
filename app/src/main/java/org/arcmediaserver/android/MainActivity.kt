@@ -19,6 +19,7 @@ import androidx.compose.ui.draw.drawBehind
 import org.arcmediaserver.android.ui.components.BackdropCover
 import org.arcmediaserver.android.ui.components.LocalBackdropCover
 import org.arcmediaserver.android.ui.theme.ArcColors
+import org.arcmediaserver.android.ui.theme.drawWash
 import org.arcmediaserver.android.data.ArcLog
 import org.arcmediaserver.android.ui.ArcNavHost
 import org.arcmediaserver.android.watchnext.DeepLink
@@ -49,7 +50,10 @@ class MainActivity : ComponentActivity() {
                             withFrameNanos { }
                             window.setBackgroundDrawable(null)
                         }
-                        Box(Modifier.fillMaxSize().background(ArcColors.Background)) { MobileNavHost() }
+                        Box(Modifier.fillMaxSize()) {
+                            org.arcmediaserver.android.ui.theme.PageWash()
+                            MobileNavHost()
+                        }
                     }
                 } else ArcTheme {
                     // The page colour is painted here, once, and not where an opaque backdrop
@@ -61,7 +65,9 @@ class MainActivity : ComponentActivity() {
                         window.setBackgroundDrawable(null)
                     }
                     CompositionLocalProvider(LocalBackdropCover provides cover) {
-                        Box(Modifier.fillMaxSize().drawBehind { if (cover.count == 0) drawRect(ArcColors.Background) }) {
+                        Box(Modifier.fillMaxSize().drawBehind {
+                            if (cover.count == 0) ArcColors.Wash.let { (tl, tr, bl, br) -> drawWash(tl, tr, bl, br) }
+                        }) {
                             ArcNavHost()
                         }
                     }

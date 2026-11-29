@@ -93,7 +93,8 @@ class MobileScreenshotTest {
                 LocalInspectionMode provides true,
                 LocalAsyncImagePreviewHandler provides AsyncImagePreviewHandler { request -> Fixtures.image(request) },
             ) {
-                ArcMobileTheme { Box(Modifier.fillMaxSize().background(ArcColors.Background)) { content() } }
+                // The app's root: Arc's grey blend behind every page (MainActivity).
+                ArcMobileTheme { Box(Modifier.fillMaxSize()) { org.arcmediaserver.android.ui.theme.PageWash(); content() } }
             }
         }
         compose.waitForIdle()
@@ -329,6 +330,18 @@ class MobileScreenshotTest {
         MobileDetailsScreen(
             Details(Fixtures.show, Fixtures.seasons, next = Fixtures.seasons[0].episodes[2], initialSeason = 0),
             onPlay = { _: Item, _: Long -> }, onWatched = {}, onWatchlist = {}, onShuffle = {}, onOpen = {}, onPerson = {},
+        )
+    }
+
+    @Test
+    fun showWash() = shot("phone-show-wash") {
+        // The page's colours from the artwork (the Apple app's wash).
+        MobileDetailsScreen(
+            Details(Fixtures.show, Fixtures.seasons, next = Fixtures.seasons[0].episodes[2], initialSeason = 0),
+            onPlay = { _: Item, _: Long -> }, onWatched = {}, onWatchlist = {}, onShuffle = {}, onOpen = {}, onPerson = {},
+            wash = org.arcmediaserver.android.ui.theme.ArtworkWash.colors(
+                org.arcmediaserver.android.data.ArtworkPalette(true, org.arcmediaserver.android.data.PaletteColors("#a0522d", "#2f5d8a", "#5a3a1e", "#1c3350")),
+            ),
         )
     }
 

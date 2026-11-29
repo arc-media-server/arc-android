@@ -1,6 +1,8 @@
 package org.arcmediaserver.android.ui.mobile
 
 import androidx.compose.foundation.background
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -149,7 +151,8 @@ fun MobileDetailsRoute(
             vm.problemShown()
         }
     }
-    Scaffold(containerColor = ArcColors.Background, snackbarHost = { SnackbarHost(snackbar) }, contentWindowInsets = WindowInsets(0)) { padding ->
+    val wash by vm.wash.collectAsStateWithLifecycle()
+    Scaffold(containerColor = Color.Transparent, snackbarHost = { SnackbarHost(snackbar) }, contentWindowInsets = WindowInsets(0)) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
             when (val s = state) {
                 LoadState.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
@@ -164,6 +167,7 @@ fun MobileDetailsRoute(
                     onPerson = onPerson,
                     onMore = { more = true },
                     downloads = downloads,
+                    wash = wash,
                 )
             }
             downloadSheet?.let { key -> allDownloads.firstOrNull { it.key == key } }?.let { d ->
@@ -216,7 +220,10 @@ fun MobileDetailsScreen(
     onPerson: (Long) -> Unit,
     onMore: (() -> Unit)? = null,
     downloads: DetailsDownloads? = null,
+    /** The page's colours from the title's artwork, as the Apple app's; Arc's grey blend without them. */
+    wash: List<Color>? = null,
 ) {
+    org.arcmediaserver.android.ui.theme.PageWash(wash)
     val item = details.item
     val margin = pageMargin()
     val tabs = details.seasons.size + if (details.unplaced.isNotEmpty()) 1 else 0
@@ -241,8 +248,18 @@ fun MobileDetailsScreen(
                 // A phone's artwork is the width of the screen; a tablet's stops at 360dp high so the
                 // title and Play show without scrolling.
                 Box(Modifier.fillMaxWidth().then(if (wide) Modifier.height(360.dp) else Modifier.aspectRatio(16f / 10f))) {
-                    Artwork(item.images?.backdropFull ?: item.images?.backdrop, label = "", modifier = Modifier.fillMaxSize())
-                    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.35f), 0.25f to Color.Transparent, 0.65f to Color.Transparent, 1f to ArcColors.Background)))
+                    // The artwork fades into the page's colours at its foot (as the Apple app's), with
+                    // a little shade at the top for the status bar.
+                    Artwork(
+                        item.images?.backdropFull ?: item.images?.backdrop, label = "",
+                        modifier = Modifier.fillMaxSize()
+                            .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+                            .drawWithContent {
+                                drawContent()
+                                drawRect(Brush.verticalGradient(0.55f to Color.Black, 1f to Color.Transparent), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+                            },
+                    )
+                    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.35f), 0.25f to Color.Transparent)))
                 }
                 Column(Modifier.padding(horizontal = margin).widthIn(max = 600.dp)) {
                     // The title's logo, as Arc's title pages show it (its name when there's none).

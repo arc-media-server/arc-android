@@ -129,7 +129,8 @@ fun DetailsRoute(
         onPauseOrDispose { }
     }
     val problem by vm.problem.collectAsStateWithLifecycle()
-    Box(Modifier.fillMaxSize().background(ArcColors.Background)) {
+    val wash by vm.wash.collectAsStateWithLifecycle()
+    Box(Modifier.fillMaxSize()) {
         Loaded(state, onRetry = { vm.load() }) { details ->
             DetailsScreen(
                 details, onPlay, onOpen,
@@ -144,6 +145,7 @@ fun DetailsRoute(
                 onPerson = onPerson,
                 onExtra = onExtra,
                 serverName = serverName,
+                wash = wash,
             )
         }
     }
@@ -179,6 +181,8 @@ fun DetailsScreen(
     onExtra: (org.arcmediaserver.android.data.Extra) -> Unit = {},
     /** The server's name, for the About section's Playback card. */
     serverName: String? = null,
+    /** The page's colours from the artwork ([PageWash]); Arc's grey blend without them. */
+    wash: List<Color>? = null,
 ) {
     val item = details.item
     val primary = remember { FocusRequester() }
@@ -193,10 +197,13 @@ fun DetailsScreen(
     // A season's menu (OK on its tab): its number and where its tab is.
     var seasonMenu by remember { mutableStateOf<Pair<Int, androidx.compose.ui.geometry.Rect?>?>(null) }
     val seasonTab = remember { FocusRequester() }
-    // The page colour is painted only while the backdrop doesn't fill the screen (loading, fading,
-    // dimmed or none): under an opaque backdrop it's a whole-screen fill nobody sees.
+    // The page's colours, from the artwork (as the Apple app's), are painted only while the
+    // backdrop doesn't fill the screen (loading, fading, dimmed or none): under an opaque backdrop
+    // they're a whole-screen fill nobody sees. Dimmed once the page scrolls, the backdrop shows
+    // them through it, and the episodes keep the artwork's colours.
     val covered = remember { mutableStateOf(false) }
-    Box(Modifier.fillMaxSize().drawBehind { if (!covered.value) drawRect(ArcColors.Background) }) {
+    Box(Modifier.fillMaxSize()) {
+        org.arcmediaserver.android.ui.theme.PageWash(wash, paint = { !covered.value })
         HeroBackdrop(item, scrolled, covered = covered)
         val scope = rememberCoroutineScope()
         // The header always shows whole (as Plex), and below it the focused row lands at the foot
