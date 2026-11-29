@@ -20,6 +20,11 @@ for iPhone and iPad: **Home, Libraries, Watchlist, Downloads, Search**. Screensh
     open the Downloads screen as a page with Back. When Arc can't be reached there are no tabs,
     so it stays a page in both places for now.
 - Back from Watchlist or Downloads goes to Home, as from Libraries and Search.
+- **README pictures:** phone-home and phone-library in `docs/screenshots/` were retaken from the
+  shared screenshot library (`MobileLiveScreenshotTest`) so they show the five tabs. The live
+  library shot now shows Downloads only when the profile may download, as Home does. The film and
+  show pictures have no tab bar, so they're unchanged. The website's copies are updated in
+  arc-website.
 
 ## Decisions
 
@@ -43,6 +48,9 @@ for iPhone and iPad: **Home, Libraries, Watchlist, Downloads, Search**. Screensh
 - New screenshots: phone-watchlist and phone-downloads-tab. phone-home, phone-search and
   phone-home-watch-together now show the tabs (and the latter no Downloads button at the top).
   I looked at all of them.
+- `./gradlew :mobile:recordRoborazziDebug --tests '*MobileLiveScreenshotTest*'` against the
+  shared screenshot library (a scratch Arc from arc-media-server's `web/tools/screenshots.mjs
+  --serve`): passed, and I looked at the home and library pictures.
 - **Not tried:** a real phone or tablet. `LiveServerTest` not run (no API change).
 
 ## Logging
