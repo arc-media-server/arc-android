@@ -105,6 +105,7 @@ object ArcIcons {
     val ArrowUpDown = icon("arrow-up-down", "m21 16-4 4-4-4", "M17 20V4", "m3 8 4-4 4 4", "M7 4v16")
     val ArrowLeft = icon("arrow-left", "M19 12H5", "m12 19-7-7 7-7")
     val ArrowRight = icon("arrow-right", "M5 12h14", "m12 5 7 7-7 7")
+    val Cast = icon("cast", "M2 8V6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6", "M2 12a9 9 0 0 1 8 8", "M2 16a5 5 0 0 1 4 4", "M2 20h.01")
     val Download = icon("download", "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4", "m7 10 5 5 5-5", "M12 15V3")
     val Trash = icon("trash-2", "M3 6h18", "M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6", "M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2", "M10 11v6", "M14 11v6")
     val CircleAlert = icon("circle-alert", circle(12f, 12f, 10f), "M12 8v4", "M12 16h.01")

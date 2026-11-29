@@ -641,4 +641,19 @@
     <string name="notification_downloads">Downloads</string>
     <string name="notification_downloading">Downloading %1$s</string>
     <string name="notification_preparing">Arc is preparing %1$s</string>
+
+    <!-- Chromecast, on the phone (the web's player.json cast.*) -->
+    <string name="cast_button">Cast</string>
+    <string name="cast_pick_title">Play on</string>
+    <string name="cast_searching">Looking for Chromecasts on this network…</string>
+    <string name="cast_connecting">Connecting…</string>
+    <string name="cast_playing_on">Playing on %1$s</string>
+    <string name="cast_this_chromecast">This Chromecast</string>
+    <string name="cast_fallback">%1$s couldn\'t play the original, so Arc is converting it.</string>
+    <string name="cast_retry">Retry Casting</string>
+    <string name="cast_stop">Stop Casting</string>
+    <string name="cast_position">Position</string>
+    <string name="cast_play_code">The Chromecast couldn\'t play it (%1$d)</string>
+    <string name="cast_local_only">Arc only accepts connections from the computer it runs on. Turn on Allow other devices in Arc\'s Settings &gt; Network so the Chromecast can reach it.</string>
+    <string name="cast_lost">The Chromecast disconnected</string>
 </resources>

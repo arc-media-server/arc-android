@@ -39,6 +39,9 @@ roborazzi {
 dependencies {
     implementation(project(":core"))
     implementation(libs.compose.material3)
+    // Casting to a Chromecast (Google's Cast SDK: see LICENSE-EXCEPTION.md).
+    implementation(libs.cast.framework)
+    implementation(libs.androidx.mediarouter)
     debugImplementation(libs.compose.ui.tooling)
 
     testImplementation(project(":testing"))

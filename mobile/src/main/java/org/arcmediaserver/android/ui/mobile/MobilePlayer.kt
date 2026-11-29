@@ -127,6 +127,37 @@ fun MobilePlayerRoute(
     // In a room, the host's next title moves the whole room on (FollowWatchTogether follows).
     val playNext: (Item) -> Unit = { next -> if (state.room != null) vm.playNextInRoom(next) else onPlayNextEntry(next, state.nextEntryId) }
 
+    // Chromecast: the button while one is on the network (not in a room or for a download); once
+    // connected, the title plays there and this screen becomes its remote. One already connected
+    // when the player opens is played on straight away, as Plex does.
+    val castDevices = rememberCastDevices(enabled = !together && state.room == null && !state.offline && download == null)
+    var castSender by remember { mutableStateOf<CastSender?>(null) }
+    var castWanted by remember { mutableStateOf(castDevices?.connected == true) }
+    var castPicking by remember { mutableStateOf(false) }
+    val castScope = androidx.compose.runtime.rememberCoroutineScope()
+    val castTitle = state.item?.let { if (it.isEpisode) it.seriesTitle ?: it.title else it.title } ?: ""
+    val castSubtitle = state.item?.takeIf { it.isEpisode }?.let { episodeWithTitle(it) }
+    val api = container.api()
+    DisposableEffect(castDevices) {
+        castDevices?.onConnected = { castWanted = true }
+        castDevices?.onDisconnected = { castWanted = false; castSender?.disconnected() }
+        onDispose { castDevices?.onConnected = null; castDevices?.onDisconnected = null }
+    }
+    LaunchedEffect(castWanted, castDevices?.connected, state.plan != null) {
+        val devices = castDevices ?: return@LaunchedEffect
+        if (!castWanted || !devices.connected || castSender != null || api == null) return@LaunchedEffect
+        val start = vm.castHandOff() ?: return@LaunchedEffect
+        castWanted = false
+        val sender = CastSender(
+            api, devices.castContext, CastSender.memory(context), castScope, container.appScope, start, castTitle, castSubtitle,
+            onEnd = { at -> castSender = null; vm.castReturned(at) },
+        )
+        castSender = sender
+        sender.begin()
+    }
+    val currentSender by androidx.compose.runtime.rememberUpdatedState(castSender)
+    DisposableEffect(Unit) { onDispose { currentSender?.close() } }
+
     var controls by remember { mutableStateOf(true) }
     var lastTouch by remember { mutableLongStateOf(0L) }
     var sheet by remember { mutableStateOf<PlayerMenu?>(null) }
@@ -157,6 +188,16 @@ fun MobilePlayerRoute(
     }
     BackHandler(enabled = upNextIn != null) { upNextIn = null; onClose() }
 
+    val casting = castSender
+    if (casting != null) {
+        val castState by casting.state.collectAsStateWithLifecycle()
+        CastRemote(
+            castState, castTitle, castSubtitle,
+            onSeekTo = casting::seekTo, onSeekBy = casting::seekBy, onTogglePlay = casting::togglePlay,
+            onRetry = casting::retry, onStop = casting::stop, onClose = onClose,
+        )
+        return
+    }
     Box(
         Modifier.fillMaxSize().background(Color.Black).pointerInput(Unit) {
             detectTapGestures(
@@ -186,6 +227,9 @@ fun MobilePlayerRoute(
                         onTracks = { sheet = PlayerMenu.Subtitles },
                         onSettings = { sheet = PlayerMenu.Playback },
                         onTogether = if (state.room != null) { { sheet = PlayerMenu.Together } } else null,
+                        onCast = castDevices?.takeIf { (it.devices.isNotEmpty() || it.connected) && state.plan != null }?.let { devices ->
+                            { if (devices.connected) castWanted = true else castPicking = true }
+                        },
                         onClose = onClose,
                     )
                 }
@@ -216,6 +260,9 @@ fun MobilePlayerRoute(
                 }
             }
         }
+    }
+    if (castPicking && castDevices != null && !inPip) {
+        CastPicker(castDevices.devices, onPick = { castWanted = true; castDevices.pick(it) }, onDismiss = { castPicking = false })
     }
     if (!inPip) sheet?.let {
         PlayerSheet(
@@ -266,6 +313,8 @@ internal fun Controls(
     onClose: () -> Unit,
     /** Watch Together's menu, while this player is in a room. */
     onTogether: (() -> Unit)? = null,
+    /** Play on a Chromecast, while there's one on the network. */
+    onCast: (() -> Unit)? = null,
 ) {
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.6f), 0.3f to Color.Transparent, 0.65f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.75f)))) {
         // Title, and the episode it is, at the top with Close and the tracks.
@@ -278,6 +327,7 @@ internal fun Controls(
                     if (item.isEpisode) Text(episodeWithTitle(item), style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.75f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
+            if (onCast != null) IconButton(onClick = onCast) { Icon(ArcIcons.Cast, contentDescription = stringResource(R.string.cast_button), tint = Color.White) }
             val plan = state.plan
             if (plan != null && (plan.audioTracks.size > 1 || plan.subtitleTracks.isNotEmpty())) {
                 IconButton(onClick = onTracks) { Icon(ArcIcons.Captions, contentDescription = stringResource(R.string.mobile_player_tracks), tint = Color.White) }
