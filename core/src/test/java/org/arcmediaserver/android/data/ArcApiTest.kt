@@ -115,6 +115,18 @@ class ArcApiTest {
     }
 
     @Test
+    fun `a cast link is asked for with Arc's own path`() = runTest {
+        answer(200, """{"url":"https://arc.example/api/v1/cast/abc/stream","local_only":true}""")
+        val link = api.castLink("/api/transcode/s1/index.m3u8")
+        assertEquals("https://arc.example/api/v1/cast/abc/stream", link.url)
+        assertTrue(link.localOnly)
+        val req = server.takeRequest()
+        assertEquals("POST", req.method)
+        assertEquals("/api/v1/cast", req.url.encodedPath)
+        assertEquals("""{"url":"/api/transcode/s1/index.m3u8"}""", req.body?.utf8())
+    }
+
+    @Test
     fun `playback decision sends the caps in the API's shape`() = runTest {
         answer(
             200,

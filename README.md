@@ -229,6 +229,10 @@ testing/   screenshot fixtures and the recorded screenshot library, for the test
 
 AGPL-3.0-only, copyright "The Arc Media Server Authors". See [LICENSE](LICENSE).
 
+Casting to a Chromecast uses Google's Cast SDK (part of Google Play services), which isn't
+open source. [LICENSE-EXCEPTION.md](LICENSE-EXCEPTION.md) is an additional permission under
+section 7 of the AGPL that allows linking with it.
+
 The film and TV artwork in the screenshots belongs to its owners and comes from
 [TMDB](https://www.themoviedb.org). This product uses the TMDB API but is not endorsed or
 certified by TMDB.

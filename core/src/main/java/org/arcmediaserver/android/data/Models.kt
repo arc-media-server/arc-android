@@ -561,6 +561,17 @@ data class PlaybackPlan(
     @SerialName("burn_subtitle") val burnSubtitle: String? = null,
 )
 
+/** A link a Chromecast can open without signing in (POST /cast). */
+@Serializable
+data class CastLink(
+    val url: String,
+    /** Arc only listens on this machine: a Chromecast can't reach it. */
+    @SerialName("local_only") val localOnly: Boolean = false,
+)
+
+@Serializable
+internal data class CastLinkRequest(val url: String)
+
 @Serializable
 data class AudioOutput(val codec: String = "", val channels: Int = 0, val converted: Boolean = false)
 

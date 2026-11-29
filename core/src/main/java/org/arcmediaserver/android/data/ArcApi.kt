@@ -289,6 +289,13 @@ class ArcApi(
         if (status !in 200..299) throw failure(status, body, "items/{id}/progress")
     }
 
+    /**
+     * A signed link a Chromecast can open (a stream, a subtitle file), for one of Arc's own
+     * addresses as it gave it. The link is a credential: it's never logged.
+     */
+    suspend fun castLink(path: String): CastLink =
+        send("POST", "cast", ArcJson.encodeToString(CastLinkRequest.serializer(), CastLinkRequest(path)), CastLink.serializer(), route = "cast")
+
     suspend fun pingTranscode(sessionId: String) {
         val (status, body) = raw("POST", "transcode/${enc(sessionId)}/ping", "{}", route = "transcode/{sid}/ping")
         if (status !in 200..299) throw failure(status, body, "transcode/{sid}/ping")

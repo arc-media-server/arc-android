@@ -448,7 +448,49 @@ class MobileScreenshotTest {
             Controls(
                 PlayerUiState(item = Fixtures.seasons[0].episodes[2], plan = Fixtures.plan, loading = false, playing = true, positionMs = 600_000, durationMs = Fixtures.plan.durationMs),
                 dragMs = null, onDrag = {}, onDragEnd = {}, onTogglePlay = {}, onSeekBy = {}, onTracks = {}, onSettings = {}, onClose = {},
+                onCast = {},
             )
+        }
+    }
+
+    private fun castRemote(name: String, state: org.arcmediaserver.android.ui.mobile.CastUiState) = shot(name) {
+        val episode = Fixtures.seasons[0].episodes[2]
+        org.arcmediaserver.android.ui.mobile.CastRemote(
+            state, episode.seriesTitle ?: episode.title, "S1 · E3 · ${episode.title}",
+            onSeekTo = {}, onSeekBy = {}, onTogglePlay = {}, onRetry = {}, onStop = {}, onClose = {},
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w891dp-h411dp-land-xxhdpi")
+    fun castRemote() = castRemote(
+        "phone-cast-remote",
+        org.arcmediaserver.android.ui.mobile.CastUiState(device = "Living Room TV", positionMs = 600_000, durationMs = Fixtures.plan.durationMs, busy = false, fellBack = true),
+    )
+
+    @Test
+    @Config(qualifiers = "w891dp-h411dp-land-xxhdpi")
+    fun castRemoteProblem() = castRemote(
+        "phone-cast-remote-problem",
+        org.arcmediaserver.android.ui.mobile.CastUiState(
+            device = "Living Room TV", positionMs = 600_000, durationMs = Fixtures.plan.durationMs, busy = false,
+            problem = org.arcmediaserver.android.ui.mobile.CastProblem.LocalOnly,
+        ),
+    )
+
+    @Test
+    @Config(qualifiers = "w891dp-h411dp-land-xxhdpi")
+    fun castPicker() = shot("phone-cast-picker") {
+        Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.DarkGray), contentAlignment = androidx.compose.ui.Alignment.BottomCenter) {
+            Box(Modifier.widthIn(max = 640.dp).fillMaxWidth().background(ArcColors.Surface).padding(top = 24.dp)) {
+                org.arcmediaserver.android.ui.mobile.CastPickerBody(
+                    listOf(
+                        org.arcmediaserver.android.ui.mobile.CastDevice("1", "Living Room TV", "Chromecast with Google TV"),
+                        org.arcmediaserver.android.ui.mobile.CastDevice("2", "Bedroom", null),
+                    ),
+                    onPick = {},
+                )
+            }
         }
     }
 

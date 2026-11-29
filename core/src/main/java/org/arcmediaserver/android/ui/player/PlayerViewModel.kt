@@ -68,6 +68,21 @@ import org.arcmediaserver.android.playback.fallbackCaps
 import org.arcmediaserver.android.ui.components.UiError
 import org.arcmediaserver.android.ui.components.toUiError
 
+/** What a Chromecast needs to carry on from this player (PlayerViewModel.castHandOff). */
+data class CastStart(
+    val itemId: String,
+    val item: Item?,
+    val atMs: Long,
+    val durationMs: Long,
+    val fileId: Long,
+    val audioStream: Int?,
+    val burnSubtitle: String?,
+    /** A text subtitle the device shows itself. */
+    val text: SubtitleTrack?,
+    /** The viewer's timing adjustment for [text] (positive is later). */
+    val textShiftMs: Long,
+)
+
 data class PlayerUiState(
     val item: Item? = null,
     val plan: PlaybackPlan? = null,
@@ -246,6 +261,9 @@ class PlayerViewModel(
     /** What this player last told the room (read from the room's heartbeat thread). */
     @Volatile private var roomReport: org.arcmediaserver.android.data.PlayerReport? = null
 
+    /** Playing on a Chromecast: this player is stopped and neither reports nor keeps a stream. */
+    @Volatile private var casting = false
+
     private val _state = MutableStateFlow(PlayerUiState())
     val state: StateFlow<PlayerUiState> = _state
 
@@ -323,7 +341,7 @@ class PlayerViewModel(
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 _state.update { it.copy(playing = isPlaying) }
-                if (!isPlaying && player.playbackState == Player.STATE_READY && !player.playWhenReady) report("paused")
+                if (!isPlaying && player.playbackState == Player.STATE_READY && !player.playWhenReady && !casting) report("paused")
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
@@ -848,6 +866,7 @@ class PlayerViewModel(
         var lastReport = System.currentTimeMillis()
         while (currentCoroutineContextActive()) {
             delay(500)
+            if (casting) continue
             val p = plan ?: continue
             val pos = position()
             val buffered = PlaybackClock.filePosition(p, player.bufferedPosition.coerceAtLeast(0))
@@ -896,6 +915,7 @@ class PlayerViewModel(
     private suspend fun keepAlive() {
         while (currentCoroutineContextActive()) {
             delay(PING_EVERY_MS)
+            if (casting) continue
             val sid = plan?.sessionId ?: continue
             runCatching { api.pingTranscode(sid) }.onFailure { log.debug("keeping the conversion alive failed: ${it.javaClass.simpleName}") }
         }
@@ -930,6 +950,49 @@ class PlayerViewModel(
                 log.warn("saving progress failed: ${e.javaClass.simpleName}")
             }
         }
+    }
+
+    // --- Chromecast ---
+
+    /**
+     * Hands the title over to a Chromecast: where it is, and the version, sound and subtitles
+     * chosen here. This player stops and lets Arc's stream go (the device gets one of its own);
+     * the Chromecast reports progress until [castReturned]. Null while there's nothing to hand
+     * over (still deciding, failed, a download, or in a Watch Together room).
+     */
+    fun castHandOff(): CastStart? {
+        val p = plan ?: return null
+        if (offline != null || roomSession != null || casting) return null
+        val s = _state.value
+        val at = position()
+        casting = true
+        loadJob?.cancel()
+        player.pause()
+        player.stop()
+        p.sessionId?.let { sid -> container.appScope.launch { runCatching { api.stopTranscode(sid) } } }
+        // The device draws text subtitles itself; a picture one stays burned into the stream.
+        val text = s.subtitle?.takeIf { !it.image && burn == null }
+        log.info("casting: handing over to a Chromecast")
+        return CastStart(
+            itemId = itemId,
+            item = s.item,
+            atMs = at,
+            durationMs = p.durationMs,
+            fileId = p.fileId,
+            audioStream = p.audioStream.takeIf { it >= 0 },
+            burnSubtitle = burn,
+            text = text,
+            textShiftMs = SubtitleTiming.offsetFor(s.subtitleOffsets, p.fileId, text),
+        )
+    }
+
+    /** Back from the Chromecast: plays here again from where it got to. */
+    fun castReturned(atMs: Long) {
+        if (!casting) return
+        casting = false
+        log.info("casting: back on this device")
+        _state.update { it.copy(positionMs = atMs) }
+        load(atMs)
     }
 
     // --- Watch Together ---
@@ -1039,8 +1102,8 @@ class PlayerViewModel(
             if (s.room.value.itemId == itemId && container.together.session.value === s) container.appScope.launch { container.together.leave() }
         }
         val p = plan
-        if (p != null && !_state.value.ended) report("stopped")
-        p?.sessionId?.let { sid -> container.appScope.launch { runCatching { api.stopTranscode(sid) } } }
+        if (p != null && !_state.value.ended && !casting) report("stopped")
+        if (!casting) p?.sessionId?.let { sid -> container.appScope.launch { runCatching { api.stopTranscode(sid) } } }
         player.release()
         ass.release()
     }
