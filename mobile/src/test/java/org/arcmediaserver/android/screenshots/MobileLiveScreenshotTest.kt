@@ -68,7 +68,8 @@ class MobileLiveScreenshotTest {
     private fun shot(name: String, ready: () -> Boolean, content: @Composable () -> Unit) {
         compose.setContent {
             ArcMobileTheme {
-                Box(Modifier.fillMaxSize().background(ArcColors.Background)) {
+                Box(Modifier.fillMaxSize()) {
+                    org.arcmediaserver.android.ui.theme.PageWash()
                     MobileScreens(app.container) { MobileCardMenuHost(app.container) { content() } }
                 }
             }
@@ -122,7 +123,8 @@ class MobileLiveScreenshotTest {
     private fun details(name: String, title: String, kind: String) {
         val id = live.find(title, kind)
         var vm: DetailsViewModel? = null
-        shot(name, ready = { vm?.state?.value is LoadState.Ready }) {
+        // Ready once the page and its artwork's colours are in.
+        shot(name, ready = { vm?.state?.value is LoadState.Ready && vm?.wash?.value != null }) {
             vm = arcViewModel { DetailsViewModel(it, id, null) }
             MobileDetailsRoute(itemId = id, episodeId = null, onBack = {}, onPlay = { _, _ -> }, onPlayQueued = { _, _ -> }, onOpen = {}, onPerson = {})
         }
