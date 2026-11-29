@@ -27,7 +27,9 @@ same order, as Arc for iPhone and iPad. Screenshots:
 
 ## Checks
 
-- `./gradlew assembleDebug testDebugUnitTest recordRoborazziDebug`: see the PR for the result.
+- `./gradlew assembleDebug testDebugUnitTest recordRoborazziDebug`: passed. core ran 234 tests
+  (2 skipped), tv 134 (12 skipped) and mobile 61 (4 skipped); the skipped ones are the opt-in
+  live tests.
 - New screenshot: phone-watchlist. phone-home and phone-search now show four tabs. I looked at
   all three.
 - **Not tried:** a real phone or tablet. `LiveServerTest` not run (no API change; the tab uses
