@@ -38,15 +38,15 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * The README's phone pictures: the phone interface's real screens against the shared screenshot
- * library, as [LiveLibrary] describes, on a 411x891dp phone (a Pixel's size). Different titles
- * from the TV's pictures (Oppenheimer, Stranger Things), so the two sets don't repeat.
+ * The README's phone and tablet pictures: the mobile interface's real screens against the shared
+ * screenshot library, as [LiveLibrary] describes. The phone uses a 411x891dp Pixel-sized viewport
+ * and the tablet uses a 1280x800dp landscape viewport.
  * Robolectric renders, not emulator or device captures. Skipped unless that library's server runs:
  *
  *     (in arc-media-server) cd web && node tools/screenshots.mjs --serve
  *     ./gradlew :mobile:recordRoborazziDebug --tests '*MobileLiveScreenshotTest*'
  *
- * It writes mobile/screenshots/readme-phone-*.png.
+ * It writes mobile/screenshots/readme-phone-*.png and readme-tablet-*.png.
  */
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -75,15 +75,21 @@ class MobileLiveScreenshotTest {
             }
         }
         live.settle(compose, name, ready)
-        compose.onRoot().captureRoboImage("screenshots/readme-phone-$name.png")
+        compose.onRoot().captureRoboImage("screenshots/readme-$name.png")
     }
 
     private fun BrowseViewModel.homeLoaded() = state.value.let { s -> s.frame is LoadState.Ready && s.rows.isNotEmpty() && s.rows.none { it.cards is LoadState.Loading } }
 
     @Test
-    fun home() {
+    fun home() = home("phone-home")
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land-xhdpi")
+    fun tabletHome() = home("tablet-home")
+
+    private fun home(name: String) {
         var vm: BrowseViewModel? = null
-        shot("home", ready = { vm?.homeLoaded() == true }) {
+        shot(name, ready = { vm?.homeLoaded() == true }) {
             vm = arcViewModel { BrowseViewModel(it) }
             MobileShell(onOpen = {}, onPlay = { _, _, _ -> }, onPerson = {}, onAccount = {})
         }
@@ -95,7 +101,7 @@ class MobileLiveScreenshotTest {
         // The tabs as Home shows them: Downloads only when this profile may download.
         val downloads = runBlocking { app.container.downloads.checkAccess()?.any == true }
         var vm: BrowseViewModel? = null
-        shot("library", ready = { vm?.state?.value?.let { it.section == Section.Library(movies) && it.library is LoadState.Ready && it.libraryTab == LibraryTab.Titles } == true }) {
+        shot("phone-library", ready = { vm?.state?.value?.let { it.section == Section.Library(movies) && it.library is LoadState.Ready && it.libraryTab == LibraryTab.Titles } == true }) {
             val model = arcViewModel { BrowseViewModel(it) }
             vm = model
             LaunchedEffect(Unit) {
@@ -131,8 +137,12 @@ class MobileLiveScreenshotTest {
     }
 
     @Test
-    fun film() = details("film", "Oppenheimer", "movies")
+    fun film() = details("phone-film", "Oppenheimer", "movies")
 
     @Test
-    fun show() = details("show", "Stranger Things", "shows")
+    fun show() = details("phone-show", "Stranger Things", "shows")
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land-xhdpi")
+    fun tabletShow() = details("tablet-show", "Stranger Things", "shows")
 }
