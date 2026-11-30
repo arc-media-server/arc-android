@@ -65,6 +65,13 @@ Search, title pages and the player, signed in with your household password or a 
   </tr>
 </table>
 
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/tablet-home.jpg" alt="Home on an Android tablet in landscape, with its navigation rail"></td>
+    <td width="50%"><img src="docs/screenshots/tablet-show.jpg" alt="Stranger Things on an Android tablet, with the season selector and first episode"></td>
+  </tr>
+</table>
+
 <sub>Artwork and details from TMDB. Films and shows belong to their owners; Arc doesn't include any media.</sub>
 
 ## What it does
@@ -151,13 +158,14 @@ captures. To retake them, start the library from arc-media-server (`node tools/s
 then:
 
 ```sh
-./gradlew recordRoborazziDebug --tests '*LiveScreenshotTest*'   # tv/screenshots/readme-*.png, mobile/screenshots/readme-phone-*.png
+./gradlew recordRoborazziDebug --tests '*LiveScreenshotTest*'   # tv/screenshots/readme-*.png, mobile/screenshots/readme-{phone,tablet}-*.png
 ```
 
 The test signs in with the library's household password, picks Jordan and waits for every image to
 load; it's skipped when the library isn't running. Copy the results into `docs/screenshots/` as
-JPEGs: the TV's at 1280x720, the phone's as `phone-*.jpg` at 600 wide. `ARC_SCREENSHOTS_RECORD=1` with the same command also re-records the responses the
-other screenshot tests use.
+JPEGs: the TV's at 1280x720, the phone's as `phone-*.jpg` at 600 wide, and the tablet's as
+`tablet-*.jpg` at 1280 wide. `ARC_SCREENSHOTS_RECORD=1` with the same command also re-records the
+responses the other screenshot tests use.
 
 ### Setting up the SDK
 
