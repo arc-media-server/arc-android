@@ -23,8 +23,14 @@ import org.arcmediaserver.android.ui.launch.LaunchRoute
 import org.arcmediaserver.android.ui.person.PersonRoute
 import org.arcmediaserver.android.ui.player.PlayerRoute
 import org.arcmediaserver.android.ui.profiles.ProfilesRoute
+import kotlinx.serialization.Serializable
+import org.arcmediaserver.android.tv.BuildConfig
+import org.arcmediaserver.android.ui.link.SharedTvLinkRoute
 import org.arcmediaserver.android.ui.server.ServerRoute
 import org.arcmediaserver.android.ui.signin.SignInRoute
+
+@Serializable
+private data object SharedLinkPilotDest
 
 /** Goes somewhere as a fresh start: nothing to go back to (after signing in, or out). */
 private fun NavHostController.startAt(route: Any) = navigate(route) { popUpTo(0) { inclusive = true } }
@@ -47,7 +53,17 @@ fun ArcNavHost() {
     ArcScreens(container) {
         NavHost(nav, startDestination = LaunchDest) {
             composable<LaunchDest> { LaunchRoute(onDestination = nav::go, onChangeServer = { nav.startAt(ServerDest) }) }
-            composable<ServerDest> { ServerRoute(onConnected = { nav.startAt(SignInDest) }) }
+            composable<ServerDest> {
+                ServerRoute(
+                    onConnected = { nav.startAt(SignInDest) },
+                    onSharedLink = if (BuildConfig.SHARED_LINK_PILOT) { { nav.navigate(SharedLinkPilotDest) } } else null,
+                )
+            }
+            if (BuildConfig.SHARED_LINK_PILOT) {
+                composable<SharedLinkPilotDest> {
+                    SharedTvLinkRoute(onLinked = nav::go, onBack = { nav.popBackStack() })
+                }
+            }
             composable<SignInDest> { SignInRoute(onSignedIn = nav::go, onChangeServer = { nav.startAt(ServerDest) }) }
             composable<ProfilesDest> {
                 ProfilesRoute(onChosen = { nav.startAt(BrowseDest) }, onSignedOut = { nav.startAt(SignInDest) })

@@ -656,4 +656,15 @@
     <string name="cast_play_code">The Chromecast couldn\'t play it (%1$d)</string>
     <string name="cast_local_only">Arc only accepts connections from the computer it runs on. Turn on Allow other devices in Arc\'s Settings &gt; Network so the Chromecast can reach it.</string>
     <string name="cast_lost">The Chromecast disconnected</string>
+    <string name="shared_tv_title">Link with phone</string>
+    <string name="shared_tv_instructions">Open Link a Device in Arc on your phone or computer. Enter both codes shown here.</string>
+    <string name="shared_tv_link_code">Link code</string>
+    <string name="shared_tv_verification">TV verification code</string>
+    <string name="shared_tv_waiting">Waiting for approval…</string>
+    <string name="shared_tv_confirm">Check that this is the Arc server you want to use.</string>
+    <string name="shared_tv_connect">Connect to this server</string>
+    <string name="shared_tv_expired">The code expired. Get a new one to continue.</string>
+    <string name="shared_tv_failed">Linking could not finish. Get a new code or enter the server address.</string>
+    <string name="shared_tv_new_code">Get a new code</string>
+    <string name="shared_tv_back">Back to server setup</string>
 </resources>

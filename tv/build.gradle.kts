@@ -10,12 +10,19 @@ plugins {
 android {
     namespace = "org.arcmediaserver.android.tv"
     compileSdk = 37
-    defaultConfig { minSdk = 26 }
+    defaultConfig {
+        minSdk = 26
+        val sharedLinkPilot = providers.gradleProperty("arcSharedLinkPilot").orNull == "true"
+        buildConfigField("boolean", "SHARED_LINK_PILOT", sharedLinkPilot.toString())
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
     testOptions {
         unitTests {
             isIncludeAndroidResources = true

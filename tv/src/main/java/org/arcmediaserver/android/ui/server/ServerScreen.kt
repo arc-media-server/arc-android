@@ -61,7 +61,7 @@ import org.arcmediaserver.android.ui.components.toUiError
 import org.arcmediaserver.android.ui.theme.ArcColors
 
 @Composable
-fun ServerRoute(onConnected: () -> Unit) {
+fun ServerRoute(onConnected: () -> Unit, onSharedLink: (() -> Unit)? = null) {
     val vm = arcViewModel { ServerViewModel(it) }
     val state by vm.state.collectAsStateWithLifecycle()
     LaunchedEffect(state.connected) {
@@ -70,7 +70,7 @@ fun ServerRoute(onConnected: () -> Unit) {
             onConnected()
         }
     }
-    ServerScreen(state, onEdit = vm::edit, onConnect = vm::connect, onChoose = vm::choose, onScan = vm::scan)
+    ServerScreen(state, onEdit = vm::edit, onConnect = vm::connect, onChoose = vm::choose, onScan = vm::scan, onSharedLink = onSharedLink)
 }
 @Composable
 fun ServerScreen(
@@ -79,6 +79,7 @@ fun ServerScreen(
     onConnect: () -> Unit,
     onChoose: (org.arcmediaserver.android.data.FoundServer) -> Unit = {},
     onScan: () -> Unit = {},
+    onSharedLink: (() -> Unit)? = null,
 ) {
     val fieldFocus = remember { FocusRequester() }
     val firstFound = remember { FocusRequester() }
@@ -90,9 +91,16 @@ fun ServerScreen(
             Text(stringResource(R.string.server_title), style = MaterialTheme.typography.displaySmall)
             Spacer(Modifier.height(8.dp))
             Text(stringResource(R.string.server_body), style = MaterialTheme.typography.bodyLarge, color = ArcColors.Muted)
+            if (onSharedLink != null) {
+                Spacer(Modifier.height(16.dp))
+                Button(onClick = onSharedLink, enabled = !state.checking, modifier = Modifier.focusRequester(fieldFocus)) {
+                    Text(stringResource(R.string.shared_tv_title))
+                }
+            }
             Spacer(Modifier.height(28.dp))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                AddressField(state.address, onEdit, onConnect, Modifier.weight(1f).focusRequester(fieldFocus))
+                val addressFocus = if (onSharedLink == null) Modifier.focusRequester(fieldFocus) else Modifier
+                AddressField(state.address, onEdit, onConnect, Modifier.weight(1f).then(addressFocus))
                 Button(onClick = onConnect, enabled = !state.checking) {
                     Text(stringResource(if (state.checking) R.string.server_checking else R.string.server_connect))
                 }
@@ -126,7 +134,7 @@ fun ServerScreen(
     // The first server found takes the focus, unless an address is being typed: one press of OK
     // connects (as Plex lists its servers).
     val firstId = state.found.firstOrNull()?.id
-    LaunchedEffect(firstId) { if (firstId != null && state.address.isEmpty()) firstFound.requestWhenReady() }
+    LaunchedEffect(firstId) { if (onSharedLink == null && firstId != null && state.address.isEmpty()) firstFound.requestWhenReady() }
 }
 @Composable
 private fun AddressField(value: String, onEdit: (String) -> Unit, onDone: () -> Unit, modifier: Modifier) {
