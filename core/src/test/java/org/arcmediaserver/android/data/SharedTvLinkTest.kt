@@ -87,7 +87,7 @@ class SharedTvLinkTest {
         val link = SharedTvLink(broker.toHttpUrl(), client)
         val attempt = link.start("Living Room Chromecast")
         val offer = link.poll(attempt) as SharedTvPoll.Offered
-        assertEquals("fixture-token", link.claim(attempt, offer))
+        assertEquals("fixture-token", link.claim(attempt, offer).token)
         assertEquals("Living Room Chromecast", device)
         assertEquals(listOf(
             "$broker/v1/pairings/start", "$broker/v1/pairings/poll",

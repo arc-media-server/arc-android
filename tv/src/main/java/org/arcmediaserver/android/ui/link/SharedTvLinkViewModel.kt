@@ -87,14 +87,16 @@ internal class SharedTvLinkViewModel(private val container: AppContainer) : View
         _state.value = current.copy(connecting = true)
         job = viewModelScope.launch {
             try {
-                val token = link.claim(tv, approved)
-                val status = link.directApi(approved.server, token).authStatus()
+                val claim = link.claim(tv, approved)
+                val status = link.directApi(approved.server, claim.token).authStatus()
                 if (!status.signedIn || (status.friend && status.profile == null)) {
                     throw IOException("Arc session was not accepted")
                 }
                 container.deviceLogs.clear()
                 container.session.server = approved.server
-                container.session.token = token
+                container.session.token = claim.token
+                container.session.rememberSharedLanRoute(claim.serverId, claim.localProxyIp)
+                container.searchSharedLan()
                 container.session.profileId = status.profile?.id
                 container.session.automaticProfileId = status.profile?.takeIf {
                     !status.friend && !status.passwordSession && !it.hasPin

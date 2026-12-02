@@ -37,6 +37,13 @@ data class SharedTvPairing(
     val interval: Int,
 )
 
+@Serializable
+data class SharedTvClaim(
+    val token: String,
+    @SerialName("server_id") val serverId: String = "",
+    @SerialName("local_proxy_ip") val localProxyIp: String? = null,
+)
+
 sealed interface SharedTvPoll {
     data object Waiting : SharedTvPoll
     data object SlowDown : SharedTvPoll
@@ -100,7 +107,7 @@ class SharedTvLink(
         }
     }
 
-    suspend fun claim(attempt: SharedTvLinkAttempt, offer: SharedTvPoll.Offered): String {
+    suspend fun claim(attempt: SharedTvLinkAttempt, offer: SharedTvPoll.Offered): SharedTvClaim {
         val (status, body) = post(offer.server, "api/v1/auth/link/shared/challenge", "offer_id" to offer.id)
         if (status != 200) throw ApiException(status, "The Arc server could not issue a challenge")
         val challenge = ArcJson.decodeFromString(LinkChallenge.serializer(), body).challenge
@@ -112,9 +119,9 @@ class SharedTvLink(
         val (claimStatus, claimBody) = post(offer.server, "api/v1/auth/link/shared/claim",
             "offer_id" to offer.id, "signature" to signer.sign().linkHex())
         if (claimStatus != 200) throw ApiException(claimStatus, "The Arc server could not claim this link")
-        val token = ArcJson.decodeFromString(TokenAnswer.serializer(), claimBody).token
-        if (token.isBlank()) throw IOException("Missing Arc device session")
-        return token
+        val claim = ArcJson.decodeFromString(SharedTvClaim.serializer(), claimBody)
+        if (claim.token.isBlank()) throw IOException("Missing Arc device session")
+        return claim
     }
 
     /** Check the issued session over the same non-redirecting client before changing app settings. */

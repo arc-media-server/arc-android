@@ -33,12 +33,26 @@ class SessionStore(private val prefs: SharedPreferences, private val box: Secret
                 if (value == null) remove(KEY_SERVER) else putString(KEY_SERVER, value.toString())
                 // A token belongs to the server that gave it.
                 if (changed) remove(KEY_TOKEN).remove(KEY_NAME).remove(KEY_AUTO_PROFILE).remove(KEY_PROFILE)
+                    .remove(KEY_LINKED_ID).remove(KEY_LINKED_PROXY)
             }.apply()
             if (changed) {
                 cached = null
                 loaded = true
             }
         }
+
+    internal fun sharedLanRoute(): SharedLanRoute? {
+        val origin = server?.takeIf { it.isHttps } ?: return null
+        val id = prefs.getString(KEY_LINKED_ID, null)?.takeIf { it.isNotBlank() } ?: return null
+        return SharedLanRoute(origin, id, prefs.getString(KEY_LINKED_PROXY, null))
+    }
+
+    fun rememberSharedLanRoute(serverId: String, localProxyIp: String?) {
+        prefs.edit().apply {
+            putString(KEY_LINKED_ID, serverId)
+            putString(KEY_LINKED_PROXY, localProxyIp)
+        }.apply()
+    }
 
     // Decrypted once and kept in memory: every request and every picture needs it.
     @Volatile private var cached: String? = null
@@ -113,6 +127,8 @@ class SessionStore(private val prefs: SharedPreferences, private val box: Secret
         private const val KEY_PASSTHROUGH = "audio_passthrough"
         private const val KEY_NAME = "server_name"
         private const val KEY_SERVER = "server"
+        private const val KEY_LINKED_ID = "shared_lan_id"
+        private const val KEY_LINKED_PROXY = "shared_lan_proxy"
         private const val KEY_AUTO_PROFILE = "auto_profile_id"
         private const val KEY_TOKEN = "token"
     }

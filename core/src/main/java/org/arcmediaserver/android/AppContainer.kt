@@ -1,6 +1,8 @@
 package org.arcmediaserver.android
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
 import android.os.Build
 import android.provider.Settings
 import kotlinx.coroutines.CoroutineScope
@@ -11,6 +13,9 @@ import okhttp3.HttpUrl
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import org.arcmediaserver.android.data.ArcApi
+import org.arcmediaserver.android.data.Discovery
+import org.arcmediaserver.android.data.SharedLanDns
+import org.arcmediaserver.android.data.SharedLanNetwork
 import org.arcmediaserver.android.data.SessionStore
 import org.arcmediaserver.android.data.sessionStore
 import org.arcmediaserver.android.playback.deviceCaps
@@ -30,14 +35,30 @@ class AppContainer(private val context: Context, val session: SessionStore = ses
         val req = chain.request()
         val server = session.server
         val token = session.token
-        if (server != null && token != null && req.url.host == server.host && req.url.port == server.port) {
+        if (server != null && token != null && req.url.scheme == server.scheme && req.url.host == server.host && req.url.port == server.port) {
             chain.proceed(req.newBuilder().header("Authorization", "Bearer $token").build())
         } else {
             chain.proceed(req)
         }
     }
 
+    private val connectivity = context.getSystemService(ConnectivityManager::class.java)
+    private val linkedDns = SharedLanDns(session::sharedLanRoute, ::sharedLanNetwork)
+
+    private fun sharedLanNetwork(): SharedLanNetwork? {
+        val network = connectivity?.activeNetwork ?: return null
+        val address = connectivity.getLinkProperties(network)?.linkAddresses
+            ?.firstOrNull { Discovery.isPrivate(it.address.address) } ?: return null
+        return SharedLanNetwork(network.networkHandle, Discovery.candidates(address.address.address, address.prefixLength))
+    }
+
+    fun searchSharedLan() {
+        if (session.sharedLanRoute() == null) return
+        appScope.launch { if (linkedDns.search()) baseClient.connectionPool.evictAll() }
+    }
+
     private val baseClient: OkHttpClient = OkHttpClient.Builder()
+        .dns(linkedDns)
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .build()
@@ -112,6 +133,16 @@ class AppContainer(private val context: Context, val session: SessionStore = ses
     val together by lazy { org.arcmediaserver.android.ui.together.Together(this) }
 
     init {
+        runCatching {
+            connectivity?.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
+                override fun onLinkPropertiesChanged(network: Network, properties: android.net.LinkProperties) {
+                    if (network == connectivity?.activeNetwork && session.sharedLanRoute() != null) {
+                        baseClient.connectionPool.evictAll()
+                        searchSharedLan()
+                    }
+                }
+            })
+        }
         // The rooms list changed (made, invited, joined, left, declined, ended): Home's row follows.
         appScope.launch {
             live.changes.collect { topics ->
