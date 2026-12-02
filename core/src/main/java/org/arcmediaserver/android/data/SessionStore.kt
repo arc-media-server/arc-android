@@ -74,7 +74,12 @@ class SessionStore(private val prefs: SharedPreferences, private val box: Secret
             cached = value
             loaded = true
             prefs.edit().apply {
-                if (value == null) remove(KEY_TOKEN).remove(KEY_AUTO_PROFILE).remove(KEY_PROFILE) else putString(KEY_TOKEN, box.seal(value))
+                if (value == null) {
+                remove(KEY_TOKEN).remove(KEY_AUTO_PROFILE).remove(KEY_PROFILE)
+                    .remove(KEY_LINKED_ID).remove(KEY_LINKED_PROXY).remove(KEY_DIRECT_PIN).remove(KEY_DIRECT_PORT)
+            } else {
+                putString(KEY_TOKEN, box.seal(value))
+            }
             }.apply()
         }
 
