@@ -20,17 +20,12 @@
     <string name="error_app">Something went wrong in the app. Try again; if it keeps happening, the app\'s log has the details.</string>
     <string name="error_unexpected">Your Arc server sent something this app doesn\'t understand. Updating Arc or this app may help.</string>
 
-    <string name="friend_invite_title">Join Arc</string>
-    <string name="friend_invite_server">Join %1$s as %2$s</string>
-    <string name="friend_invite_password">Choose a password of at least 8 characters.</string>
-    <string name="friend_invite_switch">Accepting this invite switches Arc to the invited profile on this device.</string>
-    <string name="friend_invite_checking">Checking invite…</string>
-    <string name="friend_invite_unavailable">This invite has expired, was replaced or has already been used. Ask for a fresh link.</string>
-    <string name="friend_invite_browser_only">Open this invite in your browser to join.</string>
-    <string name="friend_invite_error">Arc couldn’t complete the request. Try again or open the invite in your browser.</string>
-    <string name="friend_invite_accept">Accept invite</string>
-    <string name="friend_invite_browser">Open in browser</string>
-    <string name="friend_invite_retry">Try again</string>
+    <string name="friend_handoff_title">Open this server in Arc?</string>
+    <string name="friend_handoff_switch">Continuing switches Arc to the friend profile from your browser.</string>
+    <string name="friend_handoff_error">Arc couldn’t sign in with this app link. Return to your browser for a new one.</string>
+    <string name="friend_handoff_expired">This app link has expired or was already used. Return to your browser for a new one.</string>
+    <string name="friend_handoff_continue">Continue</string>
+    <string name="friend_handoff_browser">Return to browser</string>
 
     <!-- Server address -->
     <string name="server_title">Connect to your Arc server</string>

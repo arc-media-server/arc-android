@@ -178,8 +178,8 @@ class AppContainer(private val context: Context, val session: SessionStore = ses
         }
     }
 
-    /** An invite must contact only its original HTTPS origin, with no previous session. */
-    fun apiForInvite(server: HttpUrl): ArcApi = ArcApi(
+    /** A handoff contacts only its original HTTPS origin, with no previous session. */
+    fun apiForHandoff(server: HttpUrl): ArcApi = ArcApi(
         server,
         baseClient.newBuilder().followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false).build(),
         token = { null },

@@ -27,21 +27,21 @@ import org.arcmediaserver.android.watchnext.DeepLink
 import org.arcmediaserver.android.ui.theme.ArcTheme
 import org.arcmediaserver.android.ui.theme.ArcMobileTheme
 import org.arcmediaserver.android.ui.mobile.MobileNavHost
-import org.arcmediaserver.android.ui.mobile.MobileFriendInvite
-import org.arcmediaserver.android.data.FriendInviteLink
+import org.arcmediaserver.android.ui.mobile.MobileFriendHandoff
+import org.arcmediaserver.android.data.FriendAppHandoff
 
 class MainActivity : ComponentActivity() {
     private companion object {
         val processNavigationKey = java.util.UUID.randomUUID().toString()
     }
 
-    private val friendInvite = mutableStateOf<FriendInviteLink?>(null)
+    private val friendHandoff = mutableStateOf<FriendAppHandoff?>(null)
     private val mobileNavigationKey = mutableStateOf(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) resumeFrom(intent)
-        if (savedInstanceState != null) receiveFriendInvite(intent)
+        if (savedInstanceState != null) receiveFriendHandoff(intent)
         val tv = FormFactor.isTv(this)
         // Phones and tablets draw under the status and navigation bars, as Android 15 and later
         // expect of every app; the TV keeps its full-screen window.
@@ -60,16 +60,16 @@ class MainActivity : ComponentActivity() {
                         Box(Modifier.fillMaxSize()) {
                             org.arcmediaserver.android.ui.theme.PageWash()
                             key(mobileNavigationKey.value) { MobileNavHost() }
-                            friendInvite.value?.let { invite ->
-                                key(invite) {
-                                    MobileFriendInvite(
-                                        invite = invite,
+                            friendHandoff.value?.let { handoff ->
+                                key(handoff) {
+                                    MobileFriendHandoff(
+                                        handoff = handoff,
                                         container = (application as ArcApplication).container,
-                                        onClose = { clearFriendInvite() },
-                                        onAccepted = { clearFriendInvite(); mobileNavigationKey.value++ },
+                                        onClose = { clearFriendHandoff() },
+                                        onAccepted = { clearFriendHandoff(); mobileNavigationKey.value++ },
                                         onBrowser = {
-                                            startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(invite.browserUrl.toString())))
-                                            clearFriendInvite()
+                                            startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(handoff.browserUrl.toString())))
+                                            clearFriendHandoff()
                                         },
                                     )
                                 }
@@ -120,21 +120,21 @@ class MainActivity : ComponentActivity() {
 
     /** A title chosen in Google TV's Continue watching row: it plays once the app is ready. */
     private fun resumeFrom(intent: Intent?) {
-        if (receiveFriendInvite(intent)) return
+        if (receiveFriendHandoff(intent)) return
         val id = DeepLink.itemToPlay(intent?.data) ?: return
         ArcLog.Android.info("resuming a title from the TV's home screen")
         (application as ArcApplication).container.pendingPlay.value = id
     }
 
-    private fun receiveFriendInvite(intent: Intent?): Boolean {
+    private fun receiveFriendHandoff(intent: Intent?): Boolean {
         if (intent?.action != Intent.ACTION_VIEW || FormFactor.isTv(this)) return false
-        val invite = FriendInviteLink.parse(intent.dataString) ?: return false
-        friendInvite.value = invite
+        val handoff = FriendAppHandoff.parse(intent.dataString) ?: return false
+        friendHandoff.value = handoff
         return true
     }
 
-    private fun clearFriendInvite() {
-        friendInvite.value = null
+    private fun clearFriendHandoff() {
+        friendHandoff.value = null
         // A consumed or dismissed invitation should not reappear on activity recreation.
         setIntent(Intent(Intent.ACTION_MAIN))
     }

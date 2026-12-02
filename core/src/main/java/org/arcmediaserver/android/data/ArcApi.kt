@@ -87,15 +87,12 @@ class ArcApi(
             TokenAnswer.serializer(),
         ).token
 
-    suspend fun friendInvite(token: String): FriendInvite =
-        get("invites/${enc(token)}", FriendInvite.serializer(), route = "invites/{token}")
-
-    suspend fun acceptFriendInvite(token: String, password: String, device: String): String =
+    suspend fun claimFriendHandoff(code: String, device: String): TokenAnswer =
         send(
-            "POST", "invites/${enc(token)}",
-            JsonObject(mapOf("password" to JsonPrimitive(password), "device" to JsonPrimitive(device))).toString(),
-            TokenAnswer.serializer(), route = "invites/{token}",
-        ).token
+            "POST", "auth/friend-handoff/claim",
+            JsonObject(mapOf("code" to JsonPrimitive(code), "device" to JsonPrimitive(device))).toString(),
+            TokenAnswer.serializer(),
+        )
 
     suspend fun authStatus(): AuthStatus = get("auth/status", AuthStatus.serializer())
 
@@ -349,10 +346,10 @@ class ArcApi(
     private fun <T> decode(body: String, de: DeserializationStrategy<T>, route: String): T = try {
         ArcJson.decodeFromString(de, body)
     } catch (e: SerializationException) {
-        log.warn("unexpected answer from $route: ${if (route == "invites/{token}") e.javaClass.simpleName else e.message}")
+        log.warn("unexpected answer from $route: ${if (route == "auth/friend-handoff/claim") e.javaClass.simpleName else e.message}")
         throw IOException("unexpected answer from the server", e)
     } catch (e: IllegalArgumentException) {
-        log.warn("unexpected answer from $route: ${if (route == "invites/{token}") e.javaClass.simpleName else e.message}")
+        log.warn("unexpected answer from $route: ${if (route == "auth/friend-handoff/claim") e.javaClass.simpleName else e.message}")
         throw IOException("unexpected answer from the server", e)
     }
 
