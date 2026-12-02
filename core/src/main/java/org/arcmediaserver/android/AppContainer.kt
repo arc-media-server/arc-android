@@ -13,6 +13,7 @@ import okhttp3.HttpUrl
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import org.arcmediaserver.android.data.ArcApi
+import org.arcmediaserver.android.data.DirectLanHttps
 import org.arcmediaserver.android.data.Discovery
 import org.arcmediaserver.android.data.SharedLanDns
 import org.arcmediaserver.android.data.SharedLanNetwork
@@ -43,7 +44,8 @@ class AppContainer(private val context: Context, val session: SessionStore = ses
     }
 
     private val connectivity = context.getSystemService(ConnectivityManager::class.java)
-    private val linkedDns = SharedLanDns(session::sharedLanRoute, ::sharedLanNetwork)
+    private val directLan = DirectLanHttps(session::sharedLanRoute, ::sharedLanNetwork)
+    private val linkedDns = SharedLanDns(session::sharedLanRoute, ::sharedLanNetwork, verifyDirect = directLan::verify)
 
     private fun sharedLanNetwork(): SharedLanNetwork? {
         val network = connectivity?.activeNetwork ?: return null
@@ -57,14 +59,14 @@ class AppContainer(private val context: Context, val session: SessionStore = ses
         appScope.launch { if (linkedDns.search()) baseClient.connectionPool.evictAll() }
     }
 
-    private val baseClient: OkHttpClient = OkHttpClient.Builder()
-        .dns(linkedDns)
+    private val baseClient = directLan.configure(OkHttpClient.Builder(), linkedDns)
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .build()
 
     /** For artwork and streams: signed in to the current server. */
-    val mediaClient: OkHttpClient = baseClient.newBuilder().addInterceptor(auth).build()
+    val mediaClient: OkHttpClient = baseClient.newBuilder().addInterceptor(auth).addInterceptor(directLan).build()
+    private val apiClient = baseClient.newBuilder().addInterceptor(directLan).build()
 
     private var cachedApi: ArcApi? = null
 
@@ -72,7 +74,7 @@ class AppContainer(private val context: Context, val session: SessionStore = ses
     fun api(): ArcApi? {
         val server = session.server ?: return null
         cachedApi?.takeIf { it.baseUrl == server }?.let { return it }
-        return ArcApi(server, baseClient, token = { session.token }, deviceLogs = deviceLogs).also { cachedApi = it }
+        return ArcApi(server, apiClient, token = { session.token }, deviceLogs = deviceLogs).also { cachedApi = it }
     }
 
     /**

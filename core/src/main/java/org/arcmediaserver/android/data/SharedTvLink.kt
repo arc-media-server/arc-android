@@ -42,6 +42,8 @@ data class SharedTvClaim(
     val token: String,
     @SerialName("server_id") val serverId: String = "",
     @SerialName("local_proxy_ip") val localProxyIp: String? = null,
+    @SerialName("lan_tls_pin") val directPin: String? = null,
+    @SerialName("lan_tls_port") val directPort: Int = 0,
 )
 
 sealed interface SharedTvPoll {

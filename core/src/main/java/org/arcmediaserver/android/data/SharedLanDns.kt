@@ -12,7 +12,13 @@ import java.net.UnknownHostException
 import java.util.concurrent.TimeUnit
 
 /** Local connection details learned from the linked HTTPS server, never from the broker. */
-internal data class SharedLanRoute(val origin: HttpUrl, val serverId: String, val proxyIp: String?)
+internal data class SharedLanRoute(
+    val origin: HttpUrl,
+    val serverId: String,
+    val proxyIp: String?,
+    val directPin: String? = null,
+    val directPort: Int? = null,
+)
 
 internal data class SharedLanNetwork(val id: Long, val hosts: List<String>)
 
@@ -21,6 +27,7 @@ internal class SharedLanDns(
     private val route: () -> SharedLanRoute?,
     private val network: () -> SharedLanNetwork?,
     private val publicDns: Dns = Dns.SYSTEM,
+    private val verifyDirect: (SharedLanRoute, SharedLanNetwork, String) -> Boolean = { _, _, _ -> false },
     private val verify: (SharedLanRoute, String) -> Boolean = ::verifySharedLan,
 ) : Dns {
     private data class Probe(val route: SharedLanRoute, val networkId: Long, val candidate: String?)
@@ -62,12 +69,13 @@ internal class SharedLanDns(
         val linked = route() ?: return false
         val lan = network() ?: return false
         val search = Probe(linked, lan.id, null)
-        if (lastSearch == search || checkedAddress(linked, lan, null) != null) return false
+        if (lastSearch == search || (linked.directPin == null && checkedAddress(linked, lan, null) != null)) return false
         lastSearch = search
         // Discovery only supplies an address. No credential goes to discovery or the TLS probe.
-        val match = Discovery.scan(lan.hosts, lanProbeClient).firstOrNull { it.id == linked.serverId } ?: return false
+        val match = Discovery.scan(lan.hosts, lanProbeClient, port = linked.directPort ?: Discovery.PORT).firstOrNull { it.id == linked.serverId } ?: return false
         if (route() != linked || network()?.id != lan.id) return false
         val host = match.address.substringAfter("http://").substringBefore(':')
+        if (verifyDirect(linked, lan, host)) return true
         if (checkedAddress(linked, lan, host) == null) return false
         discovered = Probe(linked, lan.id, host)
         return true

@@ -95,7 +95,7 @@ internal class SharedTvLinkViewModel(private val container: AppContainer) : View
                 container.deviceLogs.clear()
                 container.session.server = approved.server
                 container.session.token = claim.token
-                container.session.rememberSharedLanRoute(claim.serverId, claim.localProxyIp)
+                container.session.rememberSharedLanRoute(claim)
                 container.searchSharedLan()
                 container.session.profileId = status.profile?.id
                 container.session.automaticProfileId = status.profile?.takeIf {

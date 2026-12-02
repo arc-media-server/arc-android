@@ -33,7 +33,7 @@ class SessionStore(private val prefs: SharedPreferences, private val box: Secret
                 if (value == null) remove(KEY_SERVER) else putString(KEY_SERVER, value.toString())
                 // A token belongs to the server that gave it.
                 if (changed) remove(KEY_TOKEN).remove(KEY_NAME).remove(KEY_AUTO_PROFILE).remove(KEY_PROFILE)
-                    .remove(KEY_LINKED_ID).remove(KEY_LINKED_PROXY)
+                    .remove(KEY_LINKED_ID).remove(KEY_LINKED_PROXY).remove(KEY_DIRECT_PIN).remove(KEY_DIRECT_PORT)
             }.apply()
             if (changed) {
                 cached = null
@@ -44,13 +44,17 @@ class SessionStore(private val prefs: SharedPreferences, private val box: Secret
     internal fun sharedLanRoute(): SharedLanRoute? {
         val origin = server?.takeIf { it.isHttps } ?: return null
         val id = prefs.getString(KEY_LINKED_ID, null)?.takeIf { it.isNotBlank() } ?: return null
-        return SharedLanRoute(origin, id, prefs.getString(KEY_LINKED_PROXY, null))
+        val pin = prefs.getString(KEY_DIRECT_PIN, null)?.takeIf { it.matches(directPinPattern) }
+        val port = prefs.getInt(KEY_DIRECT_PORT, 0).takeIf { it in 1..65535 }
+        return SharedLanRoute(origin, id, prefs.getString(KEY_LINKED_PROXY, null), pin, port)
     }
 
-    fun rememberSharedLanRoute(serverId: String, localProxyIp: String?) {
+    fun rememberSharedLanRoute(claim: SharedTvClaim) {
         prefs.edit().apply {
-            putString(KEY_LINKED_ID, serverId)
-            putString(KEY_LINKED_PROXY, localProxyIp)
+            putString(KEY_LINKED_ID, claim.serverId)
+            putString(KEY_LINKED_PROXY, claim.localProxyIp)
+            putString(KEY_DIRECT_PIN, claim.directPin)
+            putInt(KEY_DIRECT_PORT, claim.directPort)
         }.apply()
     }
 
@@ -129,6 +133,9 @@ class SessionStore(private val prefs: SharedPreferences, private val box: Secret
         private const val KEY_SERVER = "server"
         private const val KEY_LINKED_ID = "shared_lan_id"
         private const val KEY_LINKED_PROXY = "shared_lan_proxy"
+        private const val KEY_DIRECT_PIN = "shared_lan_pin"
+        private const val KEY_DIRECT_PORT = "shared_lan_port"
+        private val directPinPattern = Regex("[a-f0-9]{64}")
         private const val KEY_AUTO_PROFILE = "auto_profile_id"
         private const val KEY_TOKEN = "token"
     }
