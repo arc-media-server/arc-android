@@ -144,7 +144,10 @@ internal class DirectLanHttps(
         return try {
             val response = chain.proceed(local)
             // Keep generated links and media redirects relative to Arc's saved origin.
-            if (response.request.url == local.url) response.newBuilder().request(request).build() else response
+            val finalRequest = response.request
+            if (finalRequest.url.host != local.url.host || finalRequest.url.port != local.url.port) return response
+            val canonical = finalRequest.url.newBuilder().host(request.url.host).port(request.url.port).build()
+            response.newBuilder().request(finalRequest.newBuilder().url(canonical).build()).build()
         } catch (e: IOException) {
             if (candidate == direct) candidate = null
             if (chain.call().isCanceled() || (request.method != "GET" && request.method != "HEAD")) throw e
