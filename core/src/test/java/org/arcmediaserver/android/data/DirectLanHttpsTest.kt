@@ -76,7 +76,7 @@ class DirectLanHttpsTest {
             val network = SharedLanNetwork(1L, listOf(ip))
             val correct = SharedLanRoute(origin, "fixture", null, pin, server.address.port)
             var route = correct.copy(directPin = "0".repeat(64))
-            val direct = DirectLanHttps({ route }, { network })
+            val direct = DirectLanHttps({ route }, { network.id })
             assertFalse(direct.verify(route, network, ip))
             route = correct.copy(serverId = "another-server")
             assertFalse(direct.verify(route, network, ip))

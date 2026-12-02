@@ -36,7 +36,7 @@ private fun directLanAddress(hostname: String): InetAddress? {
 
 internal class DirectLanHttps(
     private val route: () -> SharedLanRoute?,
-    private val network: () -> SharedLanNetwork?,
+    private val networkId: () -> Long?,
 ) : Interceptor {
     private data class Candidate(val route: SharedLanRoute, val networkId: Long, val ip: String)
 
@@ -125,7 +125,7 @@ internal class DirectLanHttps(
                 discovered.product == "arc" && discovered.id == linked.serverId
             }
         }.getOrDefault(false)
-        if (!verified || route() != linked || network()?.id != lan.id) return false
+        if (!verified || route() != linked || networkId() != lan.id) return false
         candidate = Candidate(linked, lan.id, ip)
         return true
     }
@@ -135,7 +135,7 @@ internal class DirectLanHttps(
         val linked = route() ?: return chain.proceed(request)
         val direct = candidate?.takeIf {
             val url = request.url
-            it.route == linked && it.networkId == network()?.id &&
+            it.route == linked && it.networkId == networkId() &&
                 url.scheme == linked.origin.scheme && url.host == linked.origin.host && url.port == linked.origin.port
         } ?: return chain.proceed(request)
         val port = linked.directPort ?: return chain.proceed(request)

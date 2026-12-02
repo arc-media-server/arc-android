@@ -44,7 +44,7 @@ class AppContainer(private val context: Context, val session: SessionStore = ses
     }
 
     private val connectivity = context.getSystemService(ConnectivityManager::class.java)
-    private val directLan = DirectLanHttps(session::sharedLanRoute, ::sharedLanNetwork)
+    private val directLan = DirectLanHttps(session::sharedLanRoute) { connectivity?.activeNetwork?.networkHandle }
     private val linkedDns = SharedLanDns(session::sharedLanRoute, ::sharedLanNetwork, verifyDirect = directLan::verify)
 
     private fun sharedLanNetwork(): SharedLanNetwork? {
