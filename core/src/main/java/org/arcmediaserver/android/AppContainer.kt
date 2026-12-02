@@ -178,6 +178,13 @@ class AppContainer(private val context: Context, val session: SessionStore = ses
         }
     }
 
+    /** A handoff contacts only its original HTTPS origin, with no previous session. */
+    fun apiForHandoff(server: HttpUrl): ArcApi = ArcApi(
+        server,
+        baseClient.newBuilder().followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false).build(),
+        token = { null },
+    )
+
     /** An API for checking an address before it's saved. */
     fun apiFor(server: HttpUrl): ArcApi = ArcApi(server, baseClient, token = { null })
 

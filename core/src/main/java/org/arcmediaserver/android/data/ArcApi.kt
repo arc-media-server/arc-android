@@ -87,6 +87,13 @@ class ArcApi(
             TokenAnswer.serializer(),
         ).token
 
+    suspend fun claimFriendHandoff(code: String, device: String): TokenAnswer =
+        send(
+            "POST", "auth/friend-handoff/claim",
+            JsonObject(mapOf("code" to JsonPrimitive(code), "device" to JsonPrimitive(device))).toString(),
+            TokenAnswer.serializer(),
+        )
+
     suspend fun authStatus(): AuthStatus = get("auth/status", AuthStatus.serializer())
 
     suspend fun chooseProfile(id: String, pin: String?): Profile {
@@ -339,10 +346,10 @@ class ArcApi(
     private fun <T> decode(body: String, de: DeserializationStrategy<T>, route: String): T = try {
         ArcJson.decodeFromString(de, body)
     } catch (e: SerializationException) {
-        log.warn("unexpected answer from $route: ${e.message}")
+        log.warn("unexpected answer from $route: ${if (route == "auth/friend-handoff/claim") e.javaClass.simpleName else e.message}")
         throw IOException("unexpected answer from the server", e)
     } catch (e: IllegalArgumentException) {
-        log.warn("unexpected answer from $route: ${e.message}")
+        log.warn("unexpected answer from $route: ${if (route == "auth/friend-handoff/claim") e.javaClass.simpleName else e.message}")
         throw IOException("unexpected answer from the server", e)
     }
 

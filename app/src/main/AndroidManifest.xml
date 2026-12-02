@@ -35,6 +35,13 @@
                 <category android:name="android.intent.category.LAUNCHER" />
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
+            <!-- Android Chrome targets this package from a friend's signed-in browser. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="arc" android:host="friend-handoff" />
+            </intent-filter>
             <!-- Google TV's Continue watching row resumes a title here (arc://play/{id}). -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />

@@ -20,6 +20,13 @@
     <string name="error_app">Something went wrong in the app. Try again; if it keeps happening, the app\'s log has the details.</string>
     <string name="error_unexpected">Your Arc server sent something this app doesn\'t understand. Updating Arc or this app may help.</string>
 
+    <string name="friend_handoff_title">Open this server in Arc?</string>
+    <string name="friend_handoff_switch">Continuing switches Arc to the friend profile from your browser.</string>
+    <string name="friend_handoff_error">Arc couldn’t sign in with this app link. Return to your browser for a new one.</string>
+    <string name="friend_handoff_expired">This app link has expired or was already used. Return to your browser for a new one.</string>
+    <string name="friend_handoff_continue">Continue</string>
+    <string name="friend_handoff_browser">Return to browser</string>
+
     <!-- Server address -->
     <string name="server_title">Connect to your Arc server</string>
     <string name="server_body">Enter the address you use to open Arc in a browser.</string>
