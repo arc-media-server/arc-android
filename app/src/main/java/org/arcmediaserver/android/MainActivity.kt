@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
@@ -26,15 +27,21 @@ import org.arcmediaserver.android.watchnext.DeepLink
 import org.arcmediaserver.android.ui.theme.ArcTheme
 import org.arcmediaserver.android.ui.theme.ArcMobileTheme
 import org.arcmediaserver.android.ui.mobile.MobileNavHost
+import org.arcmediaserver.android.ui.mobile.MobileFriendInvite
+import org.arcmediaserver.android.data.FriendInviteLink
 
 class MainActivity : ComponentActivity() {
     private companion object {
         val processNavigationKey = java.util.UUID.randomUUID().toString()
     }
 
+    private val friendInvite = mutableStateOf<FriendInviteLink?>(null)
+    private val mobileNavigationKey = mutableStateOf(0)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) resumeFrom(intent)
+        if (savedInstanceState != null) receiveFriendInvite(intent)
         val tv = FormFactor.isTv(this)
         // Phones and tablets draw under the status and navigation bars, as Android 15 and later
         // expect of every app; the TV keeps its full-screen window.
@@ -52,7 +59,21 @@ class MainActivity : ComponentActivity() {
                         }
                         Box(Modifier.fillMaxSize()) {
                             org.arcmediaserver.android.ui.theme.PageWash()
-                            MobileNavHost()
+                            key(mobileNavigationKey.value) { MobileNavHost() }
+                            friendInvite.value?.let { invite ->
+                                key(invite) {
+                                    MobileFriendInvite(
+                                        invite = invite,
+                                        container = (application as ArcApplication).container,
+                                        onClose = { clearFriendInvite() },
+                                        onAccepted = { clearFriendInvite(); mobileNavigationKey.value++ },
+                                        onBrowser = {
+                                            startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(invite.browserUrl.toString())))
+                                            clearFriendInvite()
+                                        },
+                                    )
+                                }
+                            }
                         }
                     }
                 } else ArcTheme {
@@ -78,6 +99,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        setIntent(intent)
         resumeFrom(intent)
     }
 
@@ -98,8 +120,22 @@ class MainActivity : ComponentActivity() {
 
     /** A title chosen in Google TV's Continue watching row: it plays once the app is ready. */
     private fun resumeFrom(intent: Intent?) {
+        if (receiveFriendInvite(intent)) return
         val id = DeepLink.itemToPlay(intent?.data) ?: return
         ArcLog.Android.info("resuming a title from the TV's home screen")
         (application as ArcApplication).container.pendingPlay.value = id
+    }
+
+    private fun receiveFriendInvite(intent: Intent?): Boolean {
+        if (intent?.action != Intent.ACTION_VIEW || FormFactor.isTv(this)) return false
+        val invite = FriendInviteLink.parse(intent.dataString) ?: return false
+        friendInvite.value = invite
+        return true
+    }
+
+    private fun clearFriendInvite() {
+        friendInvite.value = null
+        // A consumed or dismissed invitation should not reappear on activity recreation.
+        setIntent(Intent(Intent.ACTION_MAIN))
     }
 }
