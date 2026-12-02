@@ -45,6 +45,7 @@ roborazzi {
 
 dependencies {
     implementation(project(":core"))
+    implementation(libs.zxing.core)
     debugImplementation(libs.compose.ui.tooling)
 
     testImplementation(project(":testing"))

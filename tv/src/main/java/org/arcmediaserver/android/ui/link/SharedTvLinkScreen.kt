@@ -1,6 +1,8 @@
 package org.arcmediaserver.android.ui.link
 
+import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -8,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -17,6 +20,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
@@ -26,6 +31,8 @@ import androidx.tv.material3.Button
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.OutlinedButton
 import androidx.tv.material3.Text
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.qrcode.QRCodeWriter
 import org.arcmediaserver.android.R
 import org.arcmediaserver.android.ui.arcViewModel
 import org.arcmediaserver.android.ui.components.Spinner
@@ -71,9 +78,12 @@ internal fun SharedTvLinkScreen(
                 SharedLinkUi.Starting, is SharedLinkUi.Complete -> Spinner()
                 is SharedLinkUi.Waiting -> {
                     Text(stringResource(R.string.shared_tv_instructions), color = ArcColors.Muted)
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        LinkCode(stringResource(R.string.shared_tv_link_code), state.code)
-                        LinkCode(stringResource(R.string.shared_tv_verification), state.verification)
+                    Row(horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.CenterVertically) {
+                        LinkQr(state.code, state.verification)
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            LinkCode(stringResource(R.string.shared_tv_link_code), state.code)
+                            LinkCode(stringResource(R.string.shared_tv_verification), state.verification)
+                        }
                     }
                     Text(stringResource(R.string.shared_tv_waiting), color = ArcColors.Muted)
                 }
@@ -119,4 +129,22 @@ private fun LinkCode(label: String, code: String) {
         Text(label, color = ArcColors.Muted)
         Text(code.chunked(4).joinToString("–"), style = MaterialTheme.typography.headlineLarge, fontFamily = FontFamily.Monospace)
     }
+}
+
+/** The QR carries the same two values printed beside it and never carries a credential. */
+@Composable
+private fun LinkQr(code: String, verification: String) {
+    val bitmap = remember(code, verification) {
+        val matrix = QRCodeWriter().encode("ARC-LINK:1:$code:$verification", BarcodeFormat.QR_CODE, 0, 0)
+        val pixels = IntArray(matrix.width * matrix.height) { i ->
+            if (matrix[i % matrix.width, i / matrix.width]) android.graphics.Color.BLACK else android.graphics.Color.WHITE
+        }
+        Bitmap.createBitmap(pixels, matrix.width, matrix.height, Bitmap.Config.ARGB_8888).asImageBitmap()
+    }
+    Image(
+        bitmap = bitmap,
+        contentDescription = stringResource(R.string.shared_tv_qr),
+        modifier = Modifier.size(174.dp),
+        filterQuality = FilterQuality.None,
+    )
 }
