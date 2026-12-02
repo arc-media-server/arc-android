@@ -657,10 +657,9 @@
     <string name="cast_local_only">Arc only accepts connections from the computer it runs on. Turn on Allow other devices in Arc\'s Settings &gt; Network so the Chromecast can reach it.</string>
     <string name="cast_lost">The Chromecast disconnected</string>
     <string name="shared_tv_title">Link with phone</string>
-    <string name="shared_tv_instructions">Open Link a Device in Arc on your phone and scan this QR code, or enter the two codes.</string>
+    <string name="shared_tv_instructions">Open Link a Device in Arc on your phone and scan this QR code, or enter the eight-digit code.</string>
     <string name="shared_tv_qr">TV linking QR code</string>
     <string name="shared_tv_link_code">Link code</string>
-    <string name="shared_tv_verification">TV verification code</string>
     <string name="shared_tv_waiting">Waiting for approval…</string>
     <string name="shared_tv_confirm">Check that this is the Arc server you want to use.</string>
     <string name="shared_tv_connect">Connect to this server</string>

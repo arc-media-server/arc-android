@@ -80,10 +80,7 @@ internal fun SharedTvLinkScreen(
                     Text(stringResource(R.string.shared_tv_instructions), color = ArcColors.Muted)
                     Row(horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.CenterVertically) {
                         LinkQr(state.code, state.verification)
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            LinkCode(stringResource(R.string.shared_tv_link_code), state.code)
-                            LinkCode(stringResource(R.string.shared_tv_verification), state.verification)
-                        }
+                        LinkCode(stringResource(R.string.shared_tv_link_code), state.code)
                     }
                     Text(stringResource(R.string.shared_tv_waiting), color = ArcColors.Muted)
                 }
@@ -131,7 +128,7 @@ private fun LinkCode(label: String, code: String) {
     }
 }
 
-/** The QR carries the same two values printed beside it and never carries a credential. */
+/** The QR includes the longer device fingerprint alongside the manual code. */
 @Composable
 private fun LinkQr(code: String, verification: String) {
     val bitmap = remember(code, verification) {

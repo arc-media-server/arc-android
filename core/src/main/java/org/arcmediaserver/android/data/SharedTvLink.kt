@@ -20,7 +20,7 @@ import java.security.interfaces.ECPublicKey
 import java.security.spec.ECGenParameterSpec
 import java.util.concurrent.TimeUnit
 
-/** A TV's temporary key and the two values read from its screen. Never persisted or logged. */
+/** A TV's temporary key, manual code and QR fingerprint. Never persisted or logged. */
 class SharedTvLinkAttempt internal constructor(
     internal val keys: KeyPair,
     val pairing: SharedTvPairing,
@@ -65,17 +65,22 @@ class SharedTvLink(
         require(broker.isHttps)
         val generator = KeyPairGenerator.getInstance("EC")
         generator.initialize(ECGenParameterSpec("secp256r1"))
-        val keys = generator.generateKeyPair()
         val label = deviceName.trim().takeIf { it.isNotEmpty() && it.encodeToByteArray().size <= 80 &&
             it.none { ch -> ch.isISOControl() } } ?: "Android TV"
-        val (status, body) = post(broker, "v1/pairings/start",
-            "device" to label, "public_key" to sharedTvPublicKey(keys.public as ECPublicKey).linkHex())
-        if (status != 201) throw ApiException(status, "Shared linking could not start")
-        val pairing = ArcJson.decodeFromString(SharedTvPairing.serializer(), body)
-        if (!linkCode.matches(pairing.code) || !identifier.matches(pairing.requestId) ||
-            !identifier.matches(pairing.pollSecret) || pairing.expiresIn !in 1..300 || pairing.interval !in 1..60
-        ) throw IOException("Invalid shared pairing")
-        return SharedTvLinkAttempt(keys, pairing)
+        repeat(3) {
+            val keys = generator.generateKeyPair()
+            val publicKey = sharedTvPublicKey(keys.public as ECPublicKey)
+            val (status, body) = post(broker, "v1/pairings/start",
+                "device" to label, "public_key" to publicKey.linkHex(), "format" to "numeric")
+            if (status == 409) return@repeat
+            if (status != 201) throw ApiException(status, "Shared linking could not start")
+            val pairing = ArcJson.decodeFromString(SharedTvPairing.serializer(), body)
+            if (pairing.code != sharedTvNumericCode(publicKey) || !identifier.matches(pairing.requestId) ||
+                !identifier.matches(pairing.pollSecret) || pairing.expiresIn !in 1..300 || pairing.interval !in 1..60
+            ) throw IOException("Invalid shared pairing")
+            return SharedTvLinkAttempt(keys, pairing)
+        }
+        throw IOException("Could not create a unique pairing code")
     }
 
     suspend fun poll(attempt: SharedTvLinkAttempt): SharedTvPoll {
@@ -125,7 +130,6 @@ class SharedTvLink(
     private companion object {
         val json = "application/json".toMediaType()
         val identifier = Regex("[a-f0-9]{64}")
-        val linkCode = Regex("[2-9A-HJ-NP-Z]{8}")
     }
 }
 
@@ -150,6 +154,9 @@ internal fun sharedTvPublicKey(key: ECPublicKey): ByteArray =
 internal fun sharedTvVerification(publicKey: ByteArray): String =
     MessageDigest.getInstance("SHA-256").digest("arc-device-verification-v1\n".encodeToByteArray() + publicKey)
         .copyOf(6).linkHex().uppercase()
+
+internal fun sharedTvNumericCode(publicKey: ByteArray): String =
+    (sharedTvVerification(publicKey).toLong(16) % 100_000_000).toString().padStart(8, '0')
 
 internal fun sharedTvClaimMessage(origin: String, requestId: String, offerId: String, challenge: String): ByteArray =
     listOf("arc-device-claim-v1", origin, requestId, offerId, challenge).joinToString("\n").encodeToByteArray()

@@ -32,6 +32,7 @@ class SharedTvLinkTest {
                 "4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5"
             ).bytes()
         assertEquals("B8381D2EF6CE", sharedTvVerification(public))
+        assertEquals("47296462", sharedTvNumericCode(public))
     }
 
     @Test
@@ -68,7 +69,9 @@ class SharedTvLinkTest {
                 "$broker/v1/pairings/start" -> {
                     publicKey = field("public_key")
                     device = field("device")
-                    201 to """{"code":"ABCD2345","request_id":"$requestId","poll_secret":"$pollSecret","expires_in":300,"interval":5}"""
+                    assertEquals("numeric", field("format"))
+                    val code = sharedTvNumericCode(publicKey.bytes())
+                    201 to """{"code":"$code","request_id":"$requestId","poll_secret":"$pollSecret","expires_in":300,"interval":5}"""
                 }
                 "$broker/v1/pairings/poll" -> 200 to """{"origin":"$destination","offer_id":"$offerId"}"""
                 "$destination/api/v1/auth/link/shared/challenge" -> 200 to """{"challenge":"$challenge"}"""
