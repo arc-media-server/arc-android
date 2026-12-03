@@ -13,6 +13,11 @@ name: Build
 
 on:
   workflow_dispatch:
+    inputs:
+      shared_link_pilot:
+        description: "Enable the staging shared-link screen (branch APK only)"
+        type: boolean
+        default: false
   push:
     tags: ['v*']
     branches: ['**']
@@ -74,8 +79,11 @@ jobs:
           ARC_KEYSTORE_PASSWORD: ${{ secrets.ARC_KEYSTORE_PASSWORD }}
           ARC_KEY_ALIAS: ${{ secrets.ARC_KEY_ALIAS }}
           ARC_KEY_PASSWORD: ${{ secrets.ARC_KEY_PASSWORD }}
+          SHARED_LINK_PILOT: ${{ inputs.shared_link_pilot }}
         run: |
-          ./gradlew --no-daemon assembleRelease -ParcVersionCode=${{ github.run_number }} -ParcVersionName=${{ steps.version.outputs.version }}
+          pilot=false
+          if [[ "$GITHUB_REF" == refs/heads/codex/* && "$SHARED_LINK_PILOT" == true ]]; then pilot=true; fi
+          ./gradlew --no-daemon assembleRelease -ParcVersionCode=${{ github.run_number }} -ParcVersionName=${{ steps.version.outputs.version }} -ParcSharedLinkPilot="$pilot"
           mkdir -p out
           cp app/build/outputs/apk/release/app-release.apk "out/arc-android-${{ steps.version.outputs.version }}.apk"
           cd out && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt

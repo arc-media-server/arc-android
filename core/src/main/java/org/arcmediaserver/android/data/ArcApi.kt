@@ -528,11 +528,16 @@ class ArcApi(
  * Sends the call and reads the whole answer on OkHttp's own thread: reading a body is network
  * I/O too, and Android refuses it on the main thread (NetworkOnMainThreadException).
  */
-private suspend fun Call.awaitText(): Pair<Int, String> = suspendCancellableCoroutine { cont ->
+internal suspend fun Call.awaitText(maxBytes: Long? = null): Pair<Int, String> = suspendCancellableCoroutine { cont ->
     enqueue(object : Callback {
         override fun onResponse(call: Call, response: Response) {
             val result = try {
-                response.use { it.code to it.body.string() }
+                response.use {
+                    if (maxBytes != null && it.body.source().request(maxBytes + 1)) {
+                        throw IOException("response exceeded its size limit")
+                    }
+                    it.code to it.body.string()
+                }
             } catch (e: IOException) {
                 if (!cont.isCancelled) cont.resumeWithException(e)
                 return
