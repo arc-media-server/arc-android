@@ -1003,15 +1003,19 @@ private fun RecommendedView(rows: List<org.arcmediaserver.android.data.Recommend
                     leadingInset = ShelfInset,
                 ) {
                     itemsIndexed(row.items, key = { _, it -> it.id }) { i, item ->
-                        MediaCardView(
-                            cardFor(item),
-                            landscape = style == "thumb",
-                            backdrop = style == "arc",
-                            // The same sizes as Home's rows, so a Backdrops row isn't poster-narrow.
-                            width = when (style) { "thumb" -> HomeThumbWidth; "arc" -> HomeBackdropWidth; else -> HomePosterWidth },
-                            onClick = { if (row.type == "continue") onContinue(item) else onOpen(item) },
-                            modifier = if (index == 0 && i == 0) Modifier.focusRequester(first) else Modifier,
-                        )
+                        CompositionLocalProvider(
+                            org.arcmediaserver.android.ui.components.LocalInContinueRow provides (row.type == "continue"),
+                        ) {
+                            MediaCardView(
+                                cardFor(item),
+                                landscape = style == "thumb",
+                                backdrop = style == "arc",
+                                // The same sizes as Home's rows, so a Backdrops row isn't poster-narrow.
+                                width = when (style) { "thumb" -> HomeThumbWidth; "arc" -> HomeBackdropWidth; else -> HomePosterWidth },
+                                onClick = { if (row.type == "continue") onContinue(item) else onOpen(item) },
+                                modifier = if (index == 0 && i == 0) Modifier.focusRequester(first) else Modifier,
+                            )
+                        }
                     }
                 }
             }
