@@ -140,7 +140,11 @@ fun MobileShell(
     }
     roomSheet?.let { RoomSheet(container, it, onClose = { roomSheet = null }) }
     if (joining) JoinSheet(container, onClose = { joining = false })
-    val profile = (state.frame as? LoadState.Ready)?.value?.profile
+    val frame = (state.frame as? LoadState.Ready)?.value
+    val profile = frame?.profile
+    val openContinue: (Item) -> Unit = { item ->
+        if (frame?.playFromContinue == true && item.playable && item.available) onPlay(item, item.resumeMs, null) else onOpen(item)
+    }
     MobileShellFrame(
         tab = tab,
         onTab = { t -> if (tab == t && t == MobileTab.Libraries) library = null; chosenTab = t },
@@ -151,7 +155,7 @@ fun MobileShell(
         onJoinTogether = if (state.together) { { joining = true } } else null,
     ) {
         when (tab) {
-            MobileTab.Home -> MobileHomeContent(state, onCard = openCard, onRetry = browse::load, onRetryRow = browse::retryRow)
+            MobileTab.Home -> MobileHomeContent(state, onCard = openCard, onRetry = browse::load, onRetryRow = browse::retryRow, onContinue = { openContinue(it.item) })
             MobileTab.Libraries -> when (val id = library) {
                 null -> LibrariesList(state, onOpen = { library = it.id }, onPlaylists = { library = PLAYLISTS }, onRetry = browse::load)
                 PLAYLISTS -> MobilePlaylists(state.playlists, onBack = { library = null }, onOpen = { onOpenPlaylist(it.id) }, onRetry = browse::loadPlaylists)
@@ -168,6 +172,7 @@ fun MobileShell(
                         onOpenFolder = { browse.openFolder(it) },
                         onFolderUp = browse::folderUp,
                         onOpenCollection = { onOpenCollection(it.id) },
+                        onContinue = openContinue,
                     ),
                 )
             }
@@ -269,7 +274,7 @@ private fun ShellTopBar(profile: org.arcmediaserver.android.data.Profile?, onAcc
  * left out; Watch Together's rooms sit under Continue Watching, as on the TV.
  */
 @Composable
-fun MobileHomeContent(state: BrowseUiState, onCard: (MediaCard) -> Unit, onRetry: () -> Unit, onRetryRow: (org.arcmediaserver.android.data.HomeRowSpec) -> Unit) {
+fun MobileHomeContent(state: BrowseUiState, onCard: (MediaCard) -> Unit, onRetry: () -> Unit, onRetryRow: (org.arcmediaserver.android.data.HomeRowSpec) -> Unit, onContinue: (MediaCard) -> Unit = onCard) {
     when (val f = state.frame) {
         LoadState.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         is LoadState.Failed -> MobileError(f.error, onRetry)
@@ -299,7 +304,7 @@ fun MobileHomeContent(state: BrowseUiState, onCard: (MediaCard) -> Unit, onRetry
                         is LoadState.Ready -> androidx.compose.runtime.CompositionLocalProvider(
                             org.arcmediaserver.android.ui.components.LocalInContinueRow provides (row.spec.source is RowSource.Continue),
                         ) {
-                            MobileShelf(rowTitle(row.spec), c.value, landscape = row.spec.style != org.arcmediaserver.android.data.CardStyle.Poster, onClick = onCard)
+                            MobileShelf(rowTitle(row.spec), c.value, landscape = row.spec.style != org.arcmediaserver.android.data.CardStyle.Poster, onClick = if (row.spec.source is RowSource.Continue) onContinue else onCard)
                         }
                         is LoadState.Failed -> Column(Modifier.padding(horizontal = pageMargin())) {
                             Text(rowTitle(row.spec), style = MaterialTheme.typography.titleMedium)

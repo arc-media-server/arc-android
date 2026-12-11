@@ -44,7 +44,7 @@ fun ArcNavHost() {
     val container = (LocalContext.current.applicationContext as ArcApplication).container
     ResumeFromHomeScreen(nav, container)
     org.arcmediaserver.android.ui.together.FollowWatchTogether(nav, container)
-    ArcScreens(container) {
+    ArcScreens(container, onOpen = { nav.navigate(detailsFor(it)) }) {
         NavHost(nav, startDestination = LaunchDest) {
             composable<LaunchDest> { LaunchRoute(onDestination = nav::go, onChangeServer = { nav.startAt(ServerDest) }) }
             composable<ServerDest> { ServerRoute(onConnected = { nav.startAt(SignInDest) }) }
@@ -133,13 +133,13 @@ fun ArcNavHost() {
  * card menus. The app's navigation, and the live screenshot test's screens, sit in it.
  */
 @Composable
-fun ArcScreens(container: org.arcmediaserver.android.AppContainer, content: @Composable () -> Unit) {
+fun ArcScreens(container: org.arcmediaserver.android.AppContainer, onOpen: ((org.arcmediaserver.android.data.Item) -> Unit)? = null, content: @Composable () -> Unit) {
     val hideSpoilers by container.hideSpoilers.collectAsState()
     CompositionLocalProvider(
         LocalImageUrl provides { path -> container.api()?.absolute(path) ?: path },
         org.arcmediaserver.android.ui.components.LocalHideSpoilers provides hideSpoilers,
     ) {
-        CardMenuHost(container) { content() }
+        CardMenuHost(container, onOpen) { content() }
     }
 }
 

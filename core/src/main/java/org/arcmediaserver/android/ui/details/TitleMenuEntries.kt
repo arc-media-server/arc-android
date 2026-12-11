@@ -59,6 +59,7 @@ fun titleMenuEntries(
     onAddToPlaylist: (() -> Unit)? = null,
     onRate: (() -> Unit)? = null,
     onWatchTogether: (() -> Unit)? = null,
+    onViewDetails: (() -> Unit)? = null,
 ): List<MenuEntry> = buildList {
     add(MenuEntry(if (item.watched) R.string.action_mark_unwatched else R.string.action_mark_watched, if (item.watched) ArcIcons.CircleCheck else ArcIcons.Check, action = onWatched))
     if (item.canWatchlist) {
@@ -77,6 +78,7 @@ fun titleMenuEntries(
     queueMoves?.earlier?.let { add(MenuEntry(R.string.queue_move_earlier, ArcIcons.ArrowLeft, action = it)) }
     queueMoves?.later?.let { add(MenuEntry(R.string.queue_move_later, ArcIcons.ArrowRight, action = it)) }
     queueMoves?.remove?.let { add(MenuEntry(R.string.queue_remove, ArcIcons.Close, action = it)) }
+    if (onViewDetails != null) add(MenuEntry(R.string.action_view_details, ArcIcons.Info, action = onViewDetails))
     if (onRemoveContinue != null) add(MenuEntry(R.string.action_remove_continue, ArcIcons.Close, action = onRemoveContinue))
     if (onPlayVersion != null) add(MenuEntry(R.string.details_play_version, ArcIcons.Film, closes = false, action = onPlayVersion))
     // Rate…, with the stars given so far, as Plex's Rate in its ⋯ menu.

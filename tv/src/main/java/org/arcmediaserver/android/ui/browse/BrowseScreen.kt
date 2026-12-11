@@ -195,6 +195,13 @@ fun BrowseScreen(
     /** A Watch Together card on Home: the room's choices. */
     onRoom: (String) -> Unit = {},
 ) {
+    val openContinue: (Item) -> Unit = { item ->
+        if ((state.frame as? LoadState.Ready)?.value?.playFromContinue == true && item.playable && item.available) {
+            onPlay(item, item.resumeMs)
+        } else {
+            onOpen(item)
+        }
+    }
     var focusedCard by remember { mutableStateOf<MediaCard?>(null) }
     var homeScrolled by remember { mutableStateOf(false) }
     // With Watch Together, choosing the profile offers Switch Profile and Join Watch Together, as
@@ -238,12 +245,12 @@ fun BrowseScreen(
                 Box(Modifier.fillMaxSize().padding(start = 48.dp)) {
                     Crossfade(state.section, label = "section") { section ->
                         when (section) {
-                            Section.Home -> HomeContent(state.rows, onOpen, onRetryRow, onFocusedCard = { focusedCard = it }, onPlayQueued = onPlayQueued, onScrolled = { homeScrolled = it }, onRoom = onRoom)
+                            Section.Home -> HomeContent(state.rows, onOpen, onRetryRow, onContinue = openContinue, onFocusedCard = { focusedCard = it }, onPlayQueued = onPlayQueued, onScrolled = { homeScrolled = it }, onRoom = onRoom)
                             Section.Search -> searchContent()
                             Section.Watchlist -> WatchlistContent(state.watchlist, onOpen, onRetryWatchlist)
                             Section.Playlists -> PlaylistsContent(state.playlists, onOpenPlaylist, onRetryPlaylists)
                             Section.Settings -> settingsContent()
-                            is Section.Library -> LibraryContent(state.library, state.libraryTab, state.libraryExtras, onLibraryTab, onOpen, onOpenCollection, onRetryLibrary, onRetryLibraryExtras, onNeedTitles, onLibraryQuery, onFolder, onFolderUp)
+                            is Section.Library -> LibraryContent(state.library, state.libraryTab, state.libraryExtras, onLibraryTab, onOpen, onOpenCollection, onRetryLibrary, onRetryLibraryExtras, onNeedTitles, onLibraryQuery, onFolder, onFolderUp, onContinue = openContinue)
                         }
                     }
                 }
@@ -454,6 +461,7 @@ fun HomeContent(
     onScrolled: (Boolean) -> Unit = {},
     /** A Watch Together card: the room's choices. */
     onRoom: (String) -> Unit = {},
+    onContinue: (Item) -> Unit = onOpen,
 ) {
     // Titles taken out of Continue Watching leave that row at once, without reloading it.
     val menu = org.arcmediaserver.android.ui.components.LocalCardMenu.current
@@ -524,6 +532,7 @@ fun HomeContent(
                             when {
                                 room != null -> onRoom(room)
                                 card.queueEntryId() != null -> onPlayQueued(card.item, card.queueEntryId()!!)
+                                row.spec.source is RowSource.Continue -> onContinue(card.item)
                                 else -> onOpen(card.item)
                             }
                         },
@@ -740,6 +749,7 @@ fun LibraryContent(
     onQuery: (LibraryQuery) -> Unit = {},
     onFolder: (path: String, focus: String?) -> Unit = { _, _ -> },
     onFolderUp: () -> Unit = {},
+    onContinue: (Item) -> Unit = onOpen,
 ) {
     Loaded(state, onRetry) { page ->
         val tabs = libraryTabs(page.library, extras)
@@ -779,7 +789,7 @@ fun LibraryContent(
                     } else {
                         TitlesWithLetters(page, first, onOpen, onNeed)
                     }
-                    LibraryTab.Recommended -> Loaded(extras.recommended, onRetryExtras) { rows -> RecommendedView(rows, page.library, first, onOpen) }
+                    LibraryTab.Recommended -> Loaded(extras.recommended, onRetryExtras) { rows -> RecommendedView(rows, page.library, first, onOpen, onContinue) }
                     LibraryTab.Folders -> FoldersView(
                         page.library, extras.folderPath, extras.folders, extras.folderFocus, first,
                         onOpenFolder = { onFolder(it, "") }, onUp = onFolderUp, onOpen = onOpen, onRetry = { onFolder(extras.folderPath, extras.folderFocus) },
@@ -974,7 +984,7 @@ private fun CollectionGrid(collections: List<org.arcmediaserver.android.data.Col
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun RecommendedView(rows: List<org.arcmediaserver.android.data.RecommendedRow>, library: Library, first: FocusRequester, onOpen: (Item) -> Unit) {
+private fun RecommendedView(rows: List<org.arcmediaserver.android.data.RecommendedRow>, library: Library, first: FocusRequester, onOpen: (Item) -> Unit, onContinue: (Item) -> Unit) {
     if (rows.isEmpty()) {
         Text(stringResource(R.string.library_recommended_empty), style = MaterialTheme.typography.bodyLarge, color = ArcColors.Muted, modifier = Modifier.padding(start = 48.dp, top = 24.dp))
         return
@@ -999,7 +1009,7 @@ private fun RecommendedView(rows: List<org.arcmediaserver.android.data.Recommend
                             backdrop = style == "arc",
                             // The same sizes as Home's rows, so a Backdrops row isn't poster-narrow.
                             width = when (style) { "thumb" -> HomeThumbWidth; "arc" -> HomeBackdropWidth; else -> HomePosterWidth },
-                            onClick = { onOpen(item) },
+                            onClick = { if (row.type == "continue") onContinue(item) else onOpen(item) },
                             modifier = if (index == 0 && i == 0) Modifier.focusRequester(first) else Modifier,
                         )
                     }

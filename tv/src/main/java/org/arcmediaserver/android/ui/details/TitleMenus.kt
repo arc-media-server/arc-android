@@ -95,10 +95,11 @@ fun MoreMenu(
     onRate: (() -> Unit)? = null,
     /** Watch Together: a room for this title, with a code to share (films and episodes). */
     onWatchTogether: (() -> Unit)? = null,
+    onViewDetails: (() -> Unit)? = null,
 ) {
     val first = remember { FocusRequester() }
     val entries = titleMenuEntries(
-        item, onWatched, onWatchlist, onMediaInfo, onQueue, onPlayVersion, onRemoveContinue, queueMoves, onAddToPlaylist, onRate, onWatchTogether,
+        item, onWatched, onWatchlist, onMediaInfo, onQueue, onPlayVersion, onRemoveContinue, queueMoves, onAddToPlaylist, onRate, onWatchTogether, onViewDetails,
     )
     // The Apple TV app's floating menu beside the opener (owner, 31 October).
     org.arcmediaserver.android.ui.components.Popover(anchor = anchor, onClose = onClose, title = item.title) {
