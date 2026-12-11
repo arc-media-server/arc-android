@@ -270,6 +270,7 @@ data class Prefs(
     /** Theme Music: a title's theme tune plays quietly on its page; absent means on, as the web reads it. */
     @SerialName("theme_music") val themeMusic: Boolean = true,
     /** Show Missing Episodes: show pages also list the episodes with no file; absent means off. */
+    @SerialName("play_from_continue") val playFromContinue: Boolean = false,
     @SerialName("show_missing_episodes") val showMissingEpisodes: Boolean = false,
     @SerialName("subtitle_style") val subtitleStyle: SubtitleStyle = SubtitleStyle(),
 )

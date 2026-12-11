@@ -57,7 +57,7 @@ fun MobileNavHost() {
     val container = (LocalContext.current.applicationContext as ArcApplication).container
     KeepDownloading()
     org.arcmediaserver.android.ui.together.FollowWatchTogether(nav, container)
-    MobileScreens(container) { MobileCardMenuHost(container) {
+    MobileScreens(container) { MobileCardMenuHost(container, onOpen = { nav.navigate(detailsFor(it)) }) {
         NavHost(nav, startDestination = LaunchDest) {
             composable<LaunchDest> { MobileLaunchRoute(onDestination = nav::go, onChangeServer = { nav.startAt(ServerDest) }, onDownloads = { nav.navigate(DownloadsDest) }) }
             composable<DownloadsDest> {

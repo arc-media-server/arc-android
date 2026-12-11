@@ -26,7 +26,7 @@ import org.arcmediaserver.android.ui.details.MoreMenu
  * is saved to Arc; if Arc can't save it, the card goes back as it was.
  */
 @Composable
-fun CardMenuHost(container: AppContainer, content: @Composable () -> Unit) {
+fun CardMenuHost(container: AppContainer, onOpen: ((Item) -> Unit)? = null, content: @Composable () -> Unit) {
     var open by remember { mutableStateOf<Pair<Item, () -> Unit>?>(null) }
     var anchor by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
     var info by remember { mutableStateOf(false) }
@@ -135,6 +135,7 @@ fun CardMenuHost(container: AppContainer, content: @Composable () -> Unit) {
                 },
                 anchor = anchor,
                 queueMoves = actions.queueMoves(queueEntry),
+                onViewDetails = onOpen?.takeIf { inContinue }?.let { openDetails -> { openDetails(item) } },
                 // Only on Home's Continue Watching row, as the web's card menu.
                 onRemoveContinue = if (!inContinue) null else { -> actions.removeFromContinue(item) },
             )

@@ -63,7 +63,7 @@ private enum class SheetPage { Menu, Playlists, Info, Together }
  * [CardActions]) drawn as Material's bottom sheet, with a short note at the bottom of the screen.
  */
 @Composable
-fun MobileCardMenuHost(container: AppContainer, content: @Composable () -> Unit) {
+fun MobileCardMenuHost(container: AppContainer, onOpen: ((Item) -> Unit)? = null, content: @Composable () -> Unit) {
     var notice by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
     val actions = remember { CardActions(container, context) { notice = it } }
@@ -132,6 +132,7 @@ fun MobileCardMenuHost(container: AppContainer, content: @Composable () -> Unit)
                     onQueue = menu.queue?.let { q -> { next: Boolean -> q(item, next) } },
                     onRemoveContinue = if (inContinue) { -> actions.removeFromContinue(item) } else null,
                     queueMoves = actions.queueMoves(queueEntry),
+                    onViewDetails = onOpen?.takeIf { inContinue }?.let { openDetails -> { openDetails(item) } },
                     onAddToPlaylist = { page = SheetPage.Playlists },
                     onWatchTogether = menu.watchTogether?.let { w -> { w(item) {} } },
                 )

@@ -35,6 +35,7 @@ data class BrowseFrame(
     val canSwitchProfile: Boolean,
     /** How many libraries come before the Watchlist in the sidebar. */
     val watchlistAt: Int = 0,
+    val playFromContinue: Boolean = false,
 )
 
 /**
@@ -249,7 +250,7 @@ class BrowseViewModel(private val container: AppContainer) : ViewModel() {
                 val order = prefs.libraryOrder
                 val sorted = libraries.sortedBy { lib -> order.indexOf(lib.id).let { if (it < 0) Int.MAX_VALUE else it } }
                 _state.update {
-                    it.copy(frame = LoadState.Ready(BrowseFrame(sorted, status.profile, canSwitchProfile = !status.friend, watchlistAt = prefs.watchlistPosition.coerceIn(0, sorted.size))))
+                    it.copy(frame = LoadState.Ready(BrowseFrame(sorted, status.profile, canSwitchProfile = !status.friend, watchlistAt = prefs.watchlistPosition.coerceIn(0, sorted.size), playFromContinue = prefs.playFromContinue)))
                 }
                 // The queue (when this server keeps one) comes after everything the profile arranged
                 // (owner, 31 October).

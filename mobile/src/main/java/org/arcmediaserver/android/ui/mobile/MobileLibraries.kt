@@ -108,6 +108,7 @@ class LibraryCallbacks(
     val onOpenFolder: (String) -> Unit,
     val onFolderUp: () -> Unit,
     val onOpenCollection: (CollectionRef) -> Unit,
+    val onContinue: (Item) -> Unit = onOpen,
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -174,7 +175,7 @@ fun MobileLibrary(state: BrowseUiState, on: LibraryCallbacks) {
                     }
                 }
                 when (tab) {
-                    LibraryTab.Recommended -> Extra(extras.recommended, on.onRetryExtras) { rows -> RecommendedList(rows, lib, on.onOpen) }
+                    LibraryTab.Recommended -> Extra(extras.recommended, on.onRetryExtras) { rows -> RecommendedList(rows, lib, on.onOpen, on.onContinue) }
                     LibraryTab.Titles -> Column {
                         LibraryChips(l.value.query, extras.facets, onSort = { sheet = LibrarySheet.Sort }, onFilters = { sheet = LibrarySheet.Filters })
                         LibraryGrid(l.value, on.onOpen, on.onNeed)
@@ -394,7 +395,7 @@ internal fun LibraryGrid(page: LibraryPage, onOpen: (Item) -> Unit, onNeed: (Int
  * carrying on and episodes are wide unless the server owner chose a style.
  */
 @Composable
-internal fun RecommendedList(rows: List<RecommendedRow>, library: Library, onOpen: (Item) -> Unit) {
+internal fun RecommendedList(rows: List<RecommendedRow>, library: Library, onOpen: (Item) -> Unit, onContinue: (Item) -> Unit) {
     if (rows.isEmpty()) {
         Empty(stringResource(R.string.library_recommended_empty))
         return
@@ -403,7 +404,13 @@ internal fun RecommendedList(rows: List<RecommendedRow>, library: Library, onOpe
         itemsIndexed(rows, key = { i, r -> "$i:${r.type}:${r.name}:${r.genre}" }) { _, row ->
             val episodes = row.items.any { it.isEpisode }
             val style = row.style.ifEmpty { if (row.type == "continue" || episodes) "thumb" else "poster" }
-            MobileShelf(recommendedTitle(row, library), row.items.map { cardFor(it) }, landscape = style != "poster", onClick = { onOpen(it.item) })
+            androidx.compose.runtime.CompositionLocalProvider(
+                org.arcmediaserver.android.ui.components.LocalInContinueRow provides (row.type == "continue"),
+            ) {
+                MobileShelf(recommendedTitle(row, library), row.items.map { cardFor(it) }, landscape = style != "poster", onClick = {
+                    if (row.type == "continue") onContinue(it.item) else onOpen(it.item)
+                })
+            }
         }
     }
 }
