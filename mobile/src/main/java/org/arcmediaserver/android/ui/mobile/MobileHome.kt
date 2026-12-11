@@ -18,11 +18,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -57,6 +59,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.arcmediaserver.android.R
+import org.arcmediaserver.android.data.GenreMatch
 import org.arcmediaserver.android.data.Item
 import org.arcmediaserver.android.data.Library
 import org.arcmediaserver.android.data.MediaCard
@@ -112,18 +115,24 @@ fun MobileShell(
     val tab = if (chosenTab == MobileTab.Downloads && !showDownloads) MobileTab.Home else chosenTab
     // The library open in the Libraries tab (null the list, -3 Playlists).
     var library by rememberSaveable { mutableStateOf<Long?>(null) }
-    LaunchedEffect(tab, library) {
+    var libraryGenre by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(tab, library, libraryGenre) {
         browse.show(
             when {
                 tab == MobileTab.Watchlist -> Section.Watchlist
                 tab != MobileTab.Libraries -> Section.Home
                 library == PLAYLISTS -> Section.Playlists
-                library != null -> Section.Library(library!!)
+                library != null -> Section.Library(library!!, libraryGenre)
                 else -> Section.Home
             },
         )
     }
-    BackHandler(enabled = tab == MobileTab.Libraries && library != null) { library = null }
+    val closeLibrary: () -> Unit = {
+        library = null
+        if (libraryGenre != null) chosenTab = MobileTab.Search
+        libraryGenre = null
+    }
+    BackHandler(enabled = tab == MobileTab.Libraries && library != null, onBack = closeLibrary)
     BackHandler(enabled = tab != MobileTab.Home && !(tab == MobileTab.Libraries && library != null)) { chosenTab = MobileTab.Home }
     // Watch Together: a room's card opens its choices; Home's button joins with a code.
     val container = (androidx.compose.ui.platform.LocalContext.current.applicationContext as org.arcmediaserver.android.ArcApplication).container
@@ -143,7 +152,13 @@ fun MobileShell(
     val profile = (state.frame as? LoadState.Ready)?.value?.profile
     MobileShellFrame(
         tab = tab,
-        onTab = { t -> if (tab == t && t == MobileTab.Libraries) library = null; chosenTab = t },
+        onTab = { t ->
+            if (tab == t && t == MobileTab.Libraries) {
+                library = null
+                libraryGenre = null
+            }
+            chosenTab = t
+        },
         profile = profile,
         topBar = !(tab == MobileTab.Libraries && library != null),
         onAccount = onAccount,
@@ -154,11 +169,11 @@ fun MobileShell(
             MobileTab.Home -> MobileHomeContent(state, onCard = openCard, onRetry = browse::load, onRetryRow = browse::retryRow)
             MobileTab.Libraries -> when (val id = library) {
                 null -> LibrariesList(state, onOpen = { library = it.id }, onPlaylists = { library = PLAYLISTS }, onRetry = browse::load)
-                PLAYLISTS -> MobilePlaylists(state.playlists, onBack = { library = null }, onOpen = { onOpenPlaylist(it.id) }, onRetry = browse::loadPlaylists)
+                PLAYLISTS -> MobilePlaylists(state.playlists, onBack = closeLibrary, onOpen = { onOpenPlaylist(it.id) }, onRetry = browse::loadPlaylists)
                 else -> MobileLibrary(
                     state,
                     LibraryCallbacks(
-                        onBack = { library = null },
+                        onBack = closeLibrary,
                         onOpen = onOpen,
                         onNeed = browse::needTitles,
                         onRetry = { browse.loadLibrary(id) },
@@ -175,7 +190,17 @@ fun MobileShell(
             MobileTab.Downloads -> MobileDownloadsRoute(onBack = null, onPlay = onPlayDownload)
             MobileTab.Search -> {
                 val s by search.state.collectAsStateWithLifecycle()
-                MobileSearch(s, onType = search::type, onCard = openCard, onPerson = onPerson)
+                MobileSearch(
+                    s,
+                    onType = search::type,
+                    onCard = { if (it.item.kind == "collection") onOpenCollection(it.item.id) else openCard(it) },
+                    onPerson = onPerson,
+                    onGenre = {
+                        library = it.libraryId
+                        libraryGenre = it.name
+                        chosenTab = MobileTab.Libraries
+                    },
+                )
             }
         }
     }
@@ -373,9 +398,15 @@ internal fun MobileWatchlist(state: BrowseUiState, onOpen: (Item) -> Unit, onRet
     }
 }
 
-/** Search as you type: Top Results, Episodes and People, as the TV's search groups them. */
+/** Search across libraries as you type. */
 @Composable
-fun MobileSearch(state: SearchUiState, onType: (String) -> Unit, onCard: (MediaCard) -> Unit, onPerson: (Long) -> Unit) {
+fun MobileSearch(
+    state: SearchUiState,
+    onType: (String) -> Unit,
+    onCard: (MediaCard) -> Unit,
+    onPerson: (Long) -> Unit,
+    onGenre: (GenreMatch) -> Unit,
+) {
     Column(Modifier.fillMaxSize()) {
         OutlinedTextField(
             value = state.text,
@@ -394,15 +425,16 @@ fun MobileSearch(state: SearchUiState, onType: (String) -> Unit, onCard: (MediaC
             state.sections.isEmpty() && state.searching -> Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             state.sections.isEmpty() && state.query.isNotEmpty() -> Text(stringResource(R.string.search_empty, state.query), style = MaterialTheme.typography.bodyMedium, color = ArcColors.Muted, modifier = Modifier.padding(pageMargin()))
             else -> LazyColumn(contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
-                items(state.sections.filter { it.group == SearchGroup.Top || it.group == SearchGroup.Episodes || it.group == SearchGroup.People }, key = { it.group.name }) { section ->
+                items(state.sections, key = { it.group.name }) { section ->
+                    val title = stringResource(section.group.label)
                     when (section.group) {
                         SearchGroup.People -> PeopleRow(
-                            stringResource(R.string.search_people),
+                            title,
                             section.people.map { Triple(it.name, it.image, null) },
                             onClick = { i -> onPerson(section.people[i].id) },
                         )
-                        SearchGroup.Episodes -> MobileShelf(stringResource(R.string.search_episodes), section.cards, landscape = true, onClick = onCard)
-                        else -> MobileShelf(stringResource(R.string.search_top), section.cards, landscape = false, onClick = onCard)
+                        SearchGroup.Genres -> GenreResults(title, section.genres, onGenre)
+                        else -> MobileShelf(title, section.cards, landscape = section.group == SearchGroup.Episodes, onClick = onCard)
                     }
                 }
             }
@@ -410,3 +442,28 @@ fun MobileSearch(state: SearchUiState, onType: (String) -> Unit, onCard: (MediaC
     }
 }
 
+
+@Composable
+private fun GenreResults(title: String, genres: List<GenreMatch>, onGenre: (GenreMatch) -> Unit) {
+    Column {
+        Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = pageMargin()))
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = pageMargin()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            items(genres, key = { "${it.libraryId}:${it.name}" }) { genre ->
+                AssistChip(
+                    onClick = { onGenre(genre) },
+                    label = {
+                        Column(Modifier.padding(vertical = 6.dp)) {
+                            Text(genre.name)
+                            if (genre.libraryName.isNotBlank()) {
+                                Text(genre.libraryName, style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                    },
+                )
+            }
+        }
+    }
+}

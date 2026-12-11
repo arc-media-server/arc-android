@@ -32,7 +32,7 @@ class SearchTest {
         val out = searchOutcomes(typed, 300, ArcLog.Print) { q -> calls += q; results }.toList()
         assertEquals(listOf("fir"), calls)
         assertEquals(SearchOutcome.Started("fir"), out[0])
-        assertEquals(listOf(SearchGroup.Top, SearchGroup.People, SearchGroup.Episodes), (out[1] as SearchOutcome.Found).sections.map { it.group })
+        assertEquals(listOf(SearchGroup.Movies, SearchGroup.People, SearchGroup.Episodes), (out[1] as SearchOutcome.Found).sections.map { it.group })
         assertEquals(SearchOutcome.Cleared, out[2])
     }
 
@@ -53,14 +53,16 @@ class SearchTest {
     }
 
     @Test
-    fun `movies and shows share Top Results and empty groups are left out`() {
-        val sections = searchSections(results.copy(shows = listOf(item("s", "series"))))
-        assertEquals(listOf(SearchGroup.Top, SearchGroup.People, SearchGroup.Episodes), sections.map { it.group })
-        // Movies and shows alternate in Top Results, each in Arc's order.
-        assertEquals(listOf("m", "s"), sections[0].cards.map { it.item.id })
+    fun `title types get separate sections with the strongest type first`() {
+        val withShows = results.copy(shows = listOf(item("s", "series")))
+        val sections = searchSections(withShows)
+        assertEquals(listOf(SearchGroup.Movies, SearchGroup.Shows, SearchGroup.People, SearchGroup.Episodes), sections.map { it.group })
+        val showsFirst = searchSections(withShows.copy(topTitleKind = "series"))
+        assertEquals(listOf(SearchGroup.Shows, SearchGroup.Movies), showsFirst.take(2).map { it.group })
+        assertEquals(listOf(listOf("s"), listOf("m")), showsFirst.take(2).map { row -> row.cards.map { it.item.id } })
         assertEquals(emptyList<SearchSection>(), searchSections(SearchResults()))
         // Collections come after People, and genres last, as the web's.
         val more = searchSections(results.copy(collections = listOf(org.arcmediaserver.android.data.CollectionRef("c", "C")), genres = listOf(org.arcmediaserver.android.data.GenreMatch("Drama", 1))))
-        assertEquals(listOf(SearchGroup.Top, SearchGroup.People, SearchGroup.Collections, SearchGroup.Episodes, SearchGroup.Genres), more.map { it.group })
+        assertEquals(listOf(SearchGroup.Movies, SearchGroup.People, SearchGroup.Collections, SearchGroup.Episodes, SearchGroup.Genres), more.map { it.group })
     }
 }

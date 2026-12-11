@@ -287,7 +287,7 @@ data class SubtitleStyle(
     val position: String = "",
 )
 
-/** GET /search: best matches first in each group. Collections and genres aren't shown on the TV yet. */
+/** GET /search: best matches first in each group. */
 @Serializable
 data class SearchResults(
     val movies: List<Item> = emptyList(),
@@ -296,6 +296,7 @@ data class SearchResults(
     val people: List<Person> = emptyList(),
     val collections: List<CollectionRef> = emptyList(),
     val genres: List<GenreMatch> = emptyList(),
+    @SerialName("top_title_kind") val topTitleKind: String? = null,
 )
 
 /** A genre whose name matched a search, in one library, with how many titles it has there. */

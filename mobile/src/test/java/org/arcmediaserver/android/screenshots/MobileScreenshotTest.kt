@@ -316,7 +316,7 @@ class MobileScreenshotTest {
     @Test
     fun search() = shot("phone-search") {
         MobileShellFrame(MobileTab.Search, onTab = {}, profile = Fixtures.profiles[0], topBar = true, onAccount = {}) {
-            MobileSearch(SearchUiState(text = "the", query = "the", sections = searchSections(Fixtures.searchResults)), onType = {}, onCard = {}, onPerson = {})
+            MobileSearch(SearchUiState(text = "the", query = "the", sections = searchSections(Fixtures.searchResults)), onType = {}, onCard = {}, onPerson = {}, onGenre = {})
         }
     }
 
