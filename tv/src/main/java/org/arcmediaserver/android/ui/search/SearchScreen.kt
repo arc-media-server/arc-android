@@ -161,7 +161,7 @@ private fun SectionRow(
     onCollection: (org.arcmediaserver.android.data.CollectionRef) -> Unit,
     onGenre: (org.arcmediaserver.android.data.GenreMatch) -> Unit,
 ) {
-    org.arcmediaserver.android.ui.components.Shelf(groupTitle(section.group)) {
+    org.arcmediaserver.android.ui.components.Shelf(stringResource(section.group.label)) {
         if (section.group == SearchGroup.People) {
             items(section.people, key = { it.id }) { PersonCard(it) { onPerson(it) } }
         } else if (section.group == SearchGroup.Genres) {
@@ -173,24 +173,11 @@ private fun SectionRow(
             }
         } else {
             items(section.cards, key = { it.key }) { card ->
-                // Top Results: wide artwork cards with the title's logo, as the Apple TV app's.
-                val top = section.group == SearchGroup.Top
-                MediaCardView(card, landscape = top || section.group == SearchGroup.Episodes, backdrop = top, width = if (top) 200.dp else null, onClick = { onOpen(card.item) })
+                MediaCardView(card, landscape = section.group == SearchGroup.Episodes, onClick = { onOpen(card.item) })
             }
         }
     }
 }
-
-@Composable
-private fun groupTitle(group: SearchGroup): String = stringResource(
-    when (group) {
-        SearchGroup.Top -> R.string.search_top
-        SearchGroup.People -> R.string.search_people
-        SearchGroup.Collections -> R.string.search_collections
-        SearchGroup.Episodes -> R.string.search_episodes
-        SearchGroup.Genres -> R.string.search_genres
-    },
-)
 
 /** A genre result: a glass pill with its name, then its library and how many titles. */
 @Composable

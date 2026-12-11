@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.arcmediaserver.android.AppContainer
+import org.arcmediaserver.android.R
 import org.arcmediaserver.android.data.ArcLog
 import org.arcmediaserver.android.data.MediaCard
 import org.arcmediaserver.android.data.Person
@@ -22,9 +23,14 @@ import org.arcmediaserver.android.data.cardFor
 import org.arcmediaserver.android.ui.components.UiError
 import org.arcmediaserver.android.ui.components.toUiError
 
-/** The groups of results, in the web's order (web/src/pages/Search.tsx). */
-/** Top: movies and shows together, as the Apple TV app's Top Results (owner, 1 November). */
-enum class SearchGroup { Top, People, Collections, Episodes, Genres }
+enum class SearchGroup(val label: Int) {
+    Movies(R.string.search_movies),
+    Shows(R.string.search_shows),
+    People(R.string.search_people),
+    Collections(R.string.search_collections),
+    Episodes(R.string.search_episodes),
+    Genres(R.string.search_genres),
+}
 
 data class SearchSection(
     val group: SearchGroup,
@@ -39,17 +45,18 @@ fun collectionCard(c: org.arcmediaserver.android.data.CollectionRef) = MediaCard
     poster = c.images?.primary, thumb = c.images?.backdrop ?: c.images?.primary, progress = null,
 )
 
-/**
- * Arc's results as the screen shows them: one row per group that found something. Movies and shows
- * come together as Top Results, alternating, each keeping Arc's best-first order.
- */
-fun searchSections(r: SearchResults): List<SearchSection> = listOf(
-    SearchSection(SearchGroup.Top, cards = (0 until maxOf(r.movies.size, r.shows.size)).flatMap { i -> listOfNotNull(r.movies.getOrNull(i), r.shows.getOrNull(i)) }.map { cardFor(it) }),
-    SearchSection(SearchGroup.People, people = r.people),
-    SearchSection(SearchGroup.Collections, cards = r.collections.map { collectionCard(it) }),
-    SearchSection(SearchGroup.Episodes, cards = r.episodes.map { cardFor(it) }),
-    SearchSection(SearchGroup.Genres, genres = r.genres),
-).filter { it.cards.isNotEmpty() || it.people.isNotEmpty() || it.genres.isNotEmpty() }
+/** Keep each title type in its own section, with the strongest type first. */
+fun searchSections(r: SearchResults): List<SearchSection> {
+    val movies = SearchSection(SearchGroup.Movies, cards = r.movies.map { cardFor(it) })
+    val shows = SearchSection(SearchGroup.Shows, cards = r.shows.map { cardFor(it) })
+    val titles = if (r.topTitleKind == "series") listOf(shows, movies) else listOf(movies, shows)
+    return (titles + listOf(
+        SearchSection(SearchGroup.People, people = r.people),
+        SearchSection(SearchGroup.Collections, cards = r.collections.map { collectionCard(it) }),
+        SearchSection(SearchGroup.Episodes, cards = r.episodes.map { cardFor(it) }),
+        SearchSection(SearchGroup.Genres, genres = r.genres),
+    )).filter { it.cards.isNotEmpty() || it.people.isNotEmpty() || it.genres.isNotEmpty() }
+}
 
 /** What happened to the words typed so far. */
 sealed interface SearchOutcome {
